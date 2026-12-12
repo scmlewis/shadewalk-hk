@@ -32,6 +32,7 @@ interface ShadeMapProps {
   userLocation: [number, number] | null;
   routes: DualRouteResponse | null;
   focusedRoute: FocusedRoute;
+  highlightedCoords?: [number, number][] | null;
   pickMode: PickMode;
   onMapPick: (lon: number, lat: number) => void;
 }
@@ -90,6 +91,7 @@ export function ShadeMap({
   userLocation,
   routes,
   focusedRoute,
+  highlightedCoords,
   pickMode,
   onMapPick,
 }: ShadeMapProps) {
@@ -206,6 +208,13 @@ export function ShadeMap({
       map.addSource('route-shaded', {
         type: 'geojson',
         data: routeToGeoJson(s.routes?.shaded ?? null),
+      });
+    }
+
+    if (!map.getSource('step-highlight')) {
+      map.addSource('step-highlight', {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: [] },
       });
     }
 
@@ -355,6 +364,35 @@ export function ShadeMap({
           ],
           'line-width': 6,
           'line-opacity': focusShaded ? 1 : 0.35,
+        },
+      });
+    }
+
+    if (!map.getLayer('step-highlight-glow')) {
+      map.addLayer({
+        id: 'step-highlight-glow',
+        type: 'line',
+        source: 'step-highlight',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': '#facc15',
+          'line-width': 13,
+          'line-opacity': 0.55,
+          'line-blur': 3,
+        },
+      });
+    }
+
+    if (!map.getLayer('step-highlight-core')) {
+      map.addLayer({
+        id: 'step-highlight-core',
+        type: 'line',
+        source: 'step-highlight',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': '#fef08a',
+          'line-width': 5,
+          'line-opacity': 1,
         },
       });
     }
@@ -654,6 +692,49 @@ export function ShadeMap({
     if (map.getLayer('route-shaded-line')) applyFocus();
     else map.once('style.load', applyFocus);
   }, [focusedRoute, theme]);
+
+  // Highlight & fly to a tapped step from the Step-by-Step Directions list
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    const updateHighlight = () => {
+      const src = map.getSource('step-highlight') as
+        | maplibregl.GeoJSONSource
+        | undefined;
+      if (!src) return;
+
+      if (!highlightedCoords || highlightedCoords.length < 2) {
+        src.setData({ type: 'FeatureCollection', features: [] });
+        return;
+      }
+
+      src.setData({
+        type: 'FeatureCollection',
+        features: [
+          {
+            type: 'Feature',
+            geometry: { type: 'LineString', coordinates: highlightedCoords },
+            properties: {},
+          },
+        ],
+      });
+
+      const bounds = new maplibregl.LngLatBounds();
+      for (const pt of highlightedCoords) bounds.extend(pt);
+      const isMobile = window.innerWidth < 560;
+      map.fitBounds(bounds, {
+        padding: isMobile
+          ? { top: 80, right: 40, bottom: 290, left: 40 }
+          : { top: 90, right: 64, bottom: 280, left: 64 },
+        maxZoom: 18,
+        duration: 550,
+      });
+    };
+
+    if (map.getSource('step-highlight')) updateHighlight();
+    else map.once('style.load', updateHighlight);
+  }, [highlightedCoords]);
 
   // Sync GPS marker
   useEffect(() => {

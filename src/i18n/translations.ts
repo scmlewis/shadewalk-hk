@@ -62,6 +62,11 @@ export interface Translations {
   stepExposed: (lvl: string) => string;
   pinnedAt: (lat: number, lon: number) => string;
   nightLabel: string;
+  recentPlaces: string;
+  startWalk: string;
+  stopWalk: string;
+  remainingText: (min: number, distM: number) => string;
+  offlineBadge: string;
 }
 
 export const TRANSLATIONS: Record<Locale, Translations> = {
@@ -130,6 +135,11 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     stepExposed: (lvl) => `Sun-exposed street (${lvl})`,
     pinnedAt: (lat, lon) => `Pinned (${lat.toFixed(4)}, ${lon.toFixed(4)})`,
     nightLabel: 'Night',
+    recentPlaces: 'Recent',
+    startWalk: 'Walk',
+    stopWalk: 'Stop',
+    remainingText: (min, dist) => `Live · ${min} min (${dist} m) left`,
+    offlineBadge: 'Offline',
   },
 
   'zh-HK': {
@@ -196,6 +206,11 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     stepExposed: (lvl) => `無遮擋日曬街道（${lvl}）`,
     pinnedAt: (lat, lon) => `已標記（${lat.toFixed(4)}, ${lon.toFixed(4)}）`,
     nightLabel: '夜間',
+    recentPlaces: '最近地點',
+    startWalk: '導航',
+    stopWalk: '結束',
+    remainingText: (min, dist) => `實時導航 · 剩餘 ${min} 分鐘（${dist} 米）`,
+    offlineBadge: '離線',
   },
 };
 

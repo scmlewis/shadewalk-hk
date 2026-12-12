@@ -13,17 +13,21 @@ import {
   Eye,
   EyeOff,
   Flame,
+  History,
   Layers,
   LocateFixed,
   MapPin,
   Moon,
+  Navigation,
   Pause,
   Play,
   Search,
   Share2,
   SlidersHorizontal,
+  Square,
   Sun,
   Thermometer,
+  WifiOff,
   X,
 } from 'lucide-react';
 import {
@@ -47,6 +51,7 @@ import {
 import {
   formatMinutesAsTime,
   getCurrentHktMinutes,
+  haversineMeters,
 } from './routing/engine';
 import type {
   DualRouteResponse,
@@ -100,6 +105,7 @@ interface GroupedStep {
   mode: string;
   distanceM: number;
   label: string;
+  coordinates: [number, number][];
 }
 
 function groupRouteSteps(
@@ -124,6 +130,7 @@ function groupRouteSteps(
       seg.mode === 'walk'
     ) {
       prev.distanceM += seg.len;
+      prev.coordinates.push(...seg.coordinates.slice(1));
       continue;
     }
 
@@ -144,10 +151,50 @@ function groupRouteSteps(
       mode: seg.mode,
       distanceM: seg.len,
       label,
+      coordinates: [...seg.coordinates],
     });
   }
 
   return steps;
+}
+
+function loadRecentPlaces(): PlaceSuggestion[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem('shadewalk-recents');
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as PlaceSuggestion[]).slice(0, 5) : [];
+  } catch {
+    return [];
+  }
+}
+
+function computeRemainingOnRoute(
+  route: RouteResult | null,
+  userLoc: [number, number] | null,
+): { distM: number; min: number } | null {
+  if (!route || !userLoc || route.segments.length === 0) return null;
+  let bestSegIdx = 0;
+  let bestDist = Infinity;
+
+  for (let i = 0; i < route.segments.length; i++) {
+    const pt = route.segments[i].coordinates[0];
+    const d = haversineMeters(userLoc[0], userLoc[1], pt[0], pt[1]);
+    if (d < bestDist) {
+      bestDist = d;
+      bestSegIdx = i;
+    }
+  }
+
+  let remM = 0;
+  for (let i = bestSegIdx; i < route.segments.length; i++) {
+    remM += route.segments[i].len;
+  }
+  return {
+    distM: Math.round(remM),
+    min: Math.max(1, Math.round(remM / 1.25 / 60)),
+  };
 }
 
 function resolveEndpointLabel(
@@ -218,6 +265,13 @@ export function App() {
   const [showShadows, setShowShadows] = useState(true);
   const [showNetwork, setShowNetwork] = useState(false);
   const [showSteps, setShowSteps] = useState(false);
+  const [selectedStepId, setSelectedStepId] = useState<string | null>(null);
+  const [walkingLive, setWalkingLive] = useState(false);
+  const [isOffline, setIsOffline] = useState<boolean>(
+    typeof navigator !== 'undefined' ? !navigator.onLine : false,
+  );
+  const [recentPlaces, setRecentPlaces] =
+    useState<PlaceSuggestion[]>(loadRecentPlaces);
   const [copiedShare, setCopiedShare] = useState(false);
   const [levelFilter, setLevelFilter] = useState<number | 'all'>('all');
   const visibleCovers: Record<CoverType, boolean> = useMemo(
@@ -298,6 +352,35 @@ export function App() {
     document.documentElement.lang = locale;
     window.localStorage.setItem('shadewalk-locale', locale);
   }, [locale]);
+
+  // Track online/offline status (useful underground in HK MTR concourses)
+  useEffect(() => {
+    const goOnline = () => setIsOffline(false);
+    const goOffline = () => setIsOffline(true);
+    window.addEventListener('online', goOnline);
+    window.addEventListener('offline', goOffline);
+    return () => {
+      window.removeEventListener('online', goOnline);
+      window.removeEventListener('offline', goOffline);
+    };
+  }, []);
+
+  // Foreground Live Walking Mode (iOS PWA safe, stops cleanly on unmount/toggle)
+  useEffect(() => {
+    if (!walkingLive || !navigator.geolocation) return;
+    const watchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        setUserLocation([pos.coords.longitude, pos.coords.latitude]);
+      },
+      () => {
+        setWalkingLive(false);
+      },
+      { enableHighAccuracy: true, maximumAge: 3000, timeout: 10000 },
+    );
+    return () => {
+      navigator.geolocation.clearWatch(watchId);
+    };
+  }, [walkingLive]);
 
   const midLat = (origin.lat + destination.lat) * 0.5;
   const midLon = (origin.lon + destination.lon) * 0.5;
@@ -458,6 +541,18 @@ export function App() {
     };
     if (activeField === 'origin') setOrigin(endpoint);
     else setDestination(endpoint);
+    setSelectedStepId(null);
+
+    // Save to Recent Places (max 5 unique)
+    setRecentPlaces((prev) => {
+      const next = [
+        place,
+        ...prev.filter((p) => p.name.toLowerCase() !== place.name.toLowerCase()),
+      ].slice(0, 5);
+      window.localStorage.setItem('shadewalk-recents', JSON.stringify(next));
+      return next;
+    });
+
     setTripEditorOpen(false);
     setSearchText('');
   };
@@ -563,6 +658,14 @@ export function App() {
     () => groupRouteSteps(activeRoute, t),
     [activeRoute, t],
   );
+  const highlightedStep = useMemo(
+    () => groupedSteps.find((s) => s.id === selectedStepId) ?? null,
+    [groupedSteps, selectedStepId],
+  );
+  const liveRemaining = useMemo(
+    () => (walkingLive ? computeRemainingOnRoute(activeRoute, userLocation) : null),
+    [walkingLive, activeRoute, userLocation],
+  );
   const extraMins =
     baseline && shaded
       ? Math.max(0, shaded.durationMin - baseline.durationMin)
@@ -594,6 +697,7 @@ export function App() {
         userLocation={userLocation}
         routes={routes}
         focusedRoute={focusedRoute}
+        highlightedCoords={highlightedStep?.coordinates ?? null}
         pickMode={pickMode}
         onMapPick={handleMapPick}
       />
@@ -613,6 +717,13 @@ export function App() {
             <span className="dot dot-b">B</span>
             <span className="trip-name">{destDisplay}</span>
           </button>
+
+          {isOffline && (
+            <span className="offline-pill" title="Offline cached tiles active">
+              <WifiOff className="icon-xs" />
+              <span className="hide-xs">{t.offlineBadge}</span>
+            </span>
+          )}
 
           <button
             type="button"
@@ -746,6 +857,27 @@ export function App() {
             </div>
 
             {gpsStatusMsg && <div className="gps-notice">{gpsStatusMsg}</div>}
+
+            {/* Recent Places (1-tap commute recall) */}
+            {!searchText.trim() && recentPlaces.length > 0 && (
+              <div className="recent-strip">
+                <span className="recent-label">
+                  <History className="icon-xs" /> {t.recentPlaces}
+                </span>
+                <div className="recent-chips">
+                  {recentPlaces.map((rp) => (
+                    <button
+                      key={`rec-${rp.id}`}
+                      type="button"
+                      className="recent-chip"
+                      onClick={() => handleSelectPlace(rp)}
+                    >
+                      {rp.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* Categorized Hong Kong Directory Tabs (when not typing) */}
             {!searchText.trim() && (
@@ -1024,25 +1156,55 @@ export function App() {
                 <>
                   <div className="headline-row">
                     <div className="tradeoff-headline">
-                      {shaded.cover.totalShadePct >
-                      baseline.cover.totalShadePct
-                        ? t.tradeoffBoost(
-                            extraMins,
-                            baseline.cover.totalShadePct,
-                            shaded.cover.totalShadePct,
-                          )
-                        : t.tradeoffOptimal(
-                            shaded.cover.totalShadePct,
-                            formatMinutesAsTime(timeMinutesHKT),
+                      {liveRemaining ? (
+                        <strong className="live-walk-text">
+                          {t.remainingText(
+                            liveRemaining.min,
+                            liveRemaining.distM,
                           )}
+                        </strong>
+                      ) : shaded.cover.totalShadePct >
+                        baseline.cover.totalShadePct ? (
+                        t.tradeoffBoost(
+                          extraMins,
+                          baseline.cover.totalShadePct,
+                          shaded.cover.totalShadePct,
+                        )
+                      ) : (
+                        t.tradeoffOptimal(
+                          shaded.cover.totalShadePct,
+                          formatMinutesAsTime(timeMinutesHKT),
+                        )
+                      )}
                     </div>
 
                     <div className="inline-tools">
+                      <button
+                        type="button"
+                        className={`mini-action-btn ${walkingLive ? 'walk-live' : ''}`}
+                        onClick={() => setWalkingLive((v) => !v)}
+                        title={walkingLive ? t.stopWalk : t.startWalk}
+                      >
+                        {walkingLive ? (
+                          <>
+                            <Square className="icon-xs" /> {t.stopWalk}
+                          </>
+                        ) : (
+                          <>
+                            <Navigation className="icon-xs" /> {t.startWalk}
+                          </>
+                        )}
+                      </button>
                       {groupedSteps.length > 0 && (
                         <button
                           type="button"
                           className="mini-action-btn"
-                          onClick={() => setShowSteps((v) => !v)}
+                          onClick={() => {
+                            setShowSteps((v) => {
+                              if (v) setSelectedStepId(null);
+                              return !v;
+                            });
+                          }}
                         >
                           {t.stepsBtn(groupedSteps.length)}
                           {showSteps ? (
@@ -1124,15 +1286,30 @@ export function App() {
 
                   {showSteps && groupedSteps.length > 0 && (
                     <ol className="steps-list">
-                      {groupedSteps.map((step) => (
-                        <li key={step.id} className="step-item">
-                          <span
-                            className={`step-dot type-${step.visualType}`}
-                          />
-                          <span className="step-label">{step.label}</span>
-                          <span className="step-dist">{step.distanceM} m</span>
-                        </li>
-                      ))}
+                      {groupedSteps.map((step) => {
+                        const isSelected = step.id === selectedStepId;
+                        return (
+                          <li key={step.id}>
+                            <button
+                              type="button"
+                              className={`step-item-btn ${isSelected ? 'selected' : ''}`}
+                              onClick={() =>
+                                setSelectedStepId((cur) =>
+                                  cur === step.id ? null : step.id,
+                                )
+                              }
+                            >
+                              <span
+                                className={`step-dot type-${step.visualType}`}
+                              />
+                              <span className="step-label">{step.label}</span>
+                              <span className="step-dist">
+                                {step.distanceM} m
+                              </span>
+                            </button>
+                          </li>
+                        );
+                      })}
                     </ol>
                   )}
 
