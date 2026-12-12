@@ -1,3 +1,5 @@
+import type { Locale } from '../i18n/translations';
+
 export interface PlaceSuggestion {
   id: string;
   name: string;
@@ -127,6 +129,7 @@ export async function searchHkPlaces(
   query: string,
   bbox: [number, number, number, number],
   localLandmarks: PlaceSuggestion[] = PILOT_LANDMARKS,
+  locale: Locale = 'en',
   signal?: AbortSignal,
 ): Promise<PlaceSuggestion[]> {
   const q = query.trim().toLowerCase();
@@ -149,6 +152,7 @@ export async function searchHkPlaces(
 
     const alsResults: PlaceSuggestion[] = [];
     const seen = new Set(localMatches.map((m) => m.name.toLowerCase()));
+    const isZh = locale === 'zh-HK';
 
     for (const item of data.SuggestedAddress ?? []) {
       const prem = item.Address?.PremisesAddress;
@@ -173,20 +177,18 @@ export async function searchHkPlaces(
         chi?.ChiEstate?.EstateName ||
         chi?.ChiStreet?.StreetName ||
         '';
-      const displayName = engName || chiName;
+      const displayName = isZh ? chiName || engName : engName || chiName;
       if (!displayName || seen.has(displayName.toLowerCase())) continue;
       seen.add(displayName.toLowerCase());
 
       const districtTag = eng?.EngDistrict?.DcDistrict;
-      const subParts = [
-        chiName && engName ? chiName : '',
-        districtTag || '',
-      ].filter(Boolean);
+      const secondary = isZh ? engName : chiName;
+      const subParts = [secondary, districtTag || ''].filter(Boolean);
 
       alsResults.push({
         id: `als-${lon.toFixed(5)}-${lat.toFixed(5)}`,
         name: displayName,
-        sublabel: subParts.join(' · ') || 'Hong Kong',
+        sublabel: subParts.join(' · ') || (isZh ? '香港' : 'Hong Kong'),
         lon,
         lat,
         source: 'als',
