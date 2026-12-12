@@ -20,10 +20,9 @@ import {
   Play,
   Search,
   Share2,
-  Snowflake,
+  SlidersHorizontal,
   Sun,
   Thermometer,
-  Umbrella,
   X,
 } from 'lucide-react';
 import {
@@ -171,8 +170,6 @@ export function App() {
   const [workerReady, setWorkerReady] = useState(false);
 
   const [theme, setTheme] = useState<ThemeMode>(getInitialTheme);
-  const [manifest, setManifest] = useState<TileManifest | null>(null);
-  const [loadedTilesCount, setLoadedTilesCount] = useState<number>(0);
   const [routingPending, setRoutingPending] = useState<boolean>(false);
   const [stitchedBbox, setStitchedBbox] = useState<
     [number, number, number, number]
@@ -183,17 +180,18 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [weather, setWeather] = useState<HkoWeather | null>(null);
 
+  // Mobile-first collapsible UI states
+  const [controlsOpen, setControlsOpen] = useState(false);
+  const [sheetCollapsed, setSheetCollapsed] = useState(false);
+
   const [showShadows, setShowShadows] = useState(true);
   const [showNetwork, setShowNetwork] = useState(false);
   const [showSteps, setShowSteps] = useState(false);
   const [copiedShare, setCopiedShare] = useState(false);
   const [levelFilter, setLevelFilter] = useState<number | 'all'>('all');
-  const [visibleCovers, setVisibleCovers] = useState<Record<CoverType, boolean>>(
-    {
-      indoor: true,
-      covered: true,
-      exposed: true,
-    },
+  const visibleCovers: Record<CoverType, boolean> = useMemo(
+    () => ({ indoor: true, covered: true, exposed: true }),
+    [],
   );
 
   const defaultHub = HK_HUB_PRESETS[0];
@@ -254,7 +252,6 @@ export function App() {
   );
   const [locating, setLocating] = useState(false);
 
-  // Sync theme to document root & localStorage
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     window.localStorage.setItem('shadewalk-theme', theme);
@@ -278,7 +275,6 @@ export function App() {
       })
       .then(async (m) => {
         if (!active) return;
-        setManifest(m);
         await client.initTiles(m);
         if (active) setWorkerReady(true);
       })
@@ -340,7 +336,6 @@ export function App() {
         setRoutingPending(false);
         setError(null);
         setRoutes(result);
-        setLoadedTilesCount(meta.tileKeys.length);
         setStitchedBbox(meta.stitchedBbox);
         if (meta.buildings) setBuildings(meta.buildings);
         if (meta.graph) setGraph(parseRoutingGraph(meta.graph));
@@ -367,7 +362,7 @@ export function App() {
     solar.azimuthDeg,
   ]);
 
-  // Debounced territory-wide bilingual place search (HK Quick Landmarks + HK Gov ALS)
+  // Debounced territory-wide bilingual place search
   useEffect(() => {
     if (!searchTarget) return;
     const ctrl = new AbortController();
@@ -389,6 +384,8 @@ export function App() {
 
   const openSearch = (target: 'origin' | 'destination') => {
     setPickMode('none');
+    setControlsOpen(false);
+    setSheetCollapsed(false);
     setSearchTarget(target);
     setSearchText('');
     setSuggestions(HK_QUICK_LANDMARKS);
@@ -425,20 +422,12 @@ export function App() {
     setLocating(true);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        const coords: [number, number] = [
-          pos.coords.longitude,
-          pos.coords.latitude,
-        ];
-        setUserLocation(coords);
+        setUserLocation([pos.coords.longitude, pos.coords.latitude]);
         setLocating(false);
       },
       () => setLocating(false),
       { enableHighAccuracy: true, timeout: 8000 },
     );
-  };
-
-  const toggleCover = (cover: CoverType) => {
-    setVisibleCovers((prev) => ({ ...prev, [cover]: !prev[cover] }));
   };
 
   const handleShareRoute = async () => {
@@ -483,6 +472,9 @@ export function App() {
       ? Math.max(0, shaded.durationMin - baseline.durationMin)
       : 0;
 
+  const activeFilterCount =
+    (avoidStairs ? 1 : 0) + (heatBoost ? 1 : 0) + (showNetwork ? 1 : 0);
+
   return (
     <div className="app-shell">
       <ShadeMap
@@ -503,234 +495,217 @@ export function App() {
         onMapPick={handleMapPick}
       />
 
-      {/* Top Safe-Area Header */}
+      {/* Single-Row Mobile-First Floating Top Bar */}
       <header className="top-bar">
-        <div className="header-row">
-          <div className="brand-pill">
-            <Compass className="icon-sm brand-icon" />
-            <div>
-              <div className="brand-title">ShadeWalk HK</div>
-              <div className="brand-subtitle">
-                {manifest
-                  ? `All Hong Kong · ${loadedTilesCount || 1} tiles active`
-                  : 'Loading Hong Kong 3D tiles…'}
-              </div>
-            </div>
+        <div className="top-search-bar">
+          <Compass className="icon-sm brand-icon" />
 
-            {/* Direct Full-HK Search Trigger */}
-            <button
-              type="button"
-              className="header-search-btn"
-              onClick={() => openSearch('destination')}
-              title="Search any building, mall, estate, or MTR station in Hong Kong"
-            >
-              <Search className="icon-xs muted" />
-              <span>Search anywhere in Hong Kong…</span>
-            </button>
+          <button
+            type="button"
+            className="search-trigger"
+            onClick={() => openSearch('destination')}
+          >
+            <Search className="icon-xs muted" />
+            <span className="search-trigger-text">
+              Search anywhere in Hong Kong…
+            </span>
+          </button>
 
+          <button
+            type="button"
+            className={`env-badge ${controlsOpen ? 'active' : ''}`}
+            onClick={() => setControlsOpen((v) => !v)}
+            title="Sun, time, season & map options"
+          >
             {weather && (
-              <div className="weather-pill" title={`HKO · ${weather.station}`}>
+              <span className="env-temp">
                 <Thermometer className="icon-xs" />
-                <span>{weather.tempC}°C</span>
-                {weather.uvIndex !== null && (
-                  <span className="uv-tag">UV {weather.uvIndex}</span>
-                )}
-              </div>
+                {weather.tempC}°
+              </span>
             )}
-
-            <div
-              className={`solar-pill ${solar.isDaylight ? 'day' : 'night'}`}
-              title={`Sun angle on ${dateStr} at ${formatMinutesAsTime(timeMinutesHKT)} HKT`}
-            >
+            <span className="env-sun">
               {solar.isDaylight ? (
                 <Sun className="icon-xs" />
               ) : (
                 <Moon className="icon-xs" />
               )}
-              <span>{solar.label}</span>
-            </div>
+              <span className="hide-xs">{solar.label}</span>
+            </span>
+          </button>
 
-            <button
-              type="button"
-              className="theme-btn"
-              onClick={() =>
-                setTheme((t) => (t === 'light' ? 'dark' : 'light'))
-              }
-              aria-label="Toggle dark mode"
-              title={
-                theme === 'light'
-                  ? 'Switch to Dark Mode'
-                  : 'Switch to Light Mode'
-              }
-            >
-              {theme === 'light' ? (
-                <Moon className="icon-xs" />
-              ) : (
-                <Sun className="icon-xs" />
-              )}
-            </button>
-          </div>
+          <button
+            type="button"
+            className={`icon-action-btn ${controlsOpen || activeFilterCount > 0 ? 'active' : ''}`}
+            onClick={() => setControlsOpen((v) => !v)}
+            aria-label="Sun and map options"
+            title="Time, season, shadows & accessibility"
+          >
+            <SlidersHorizontal className="icon-xs" />
+            {activeFilterCount > 0 && (
+              <span className="filter-dot">{activeFilterCount}</span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            className="icon-action-btn"
+            onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
+            aria-label="Toggle dark mode"
+            title={
+              theme === 'light' ? 'Switch to Dark Mode' : 'Switch to Light Mode'
+            }
+          >
+            {theme === 'light' ? (
+              <Moon className="icon-xs" />
+            ) : (
+              <Sun className="icon-xs" />
+            )}
+          </button>
         </div>
 
-        <div className="controls-row">
-          {/* Interactive HKT Time-of-Day Scrubber + Solar Time-Lapse */}
-          <div
-            className="time-scrubber"
-            title="Scrub or play HKT time to watch 3D building shadows sweep across HK"
-          >
-            <button
-              type="button"
-              className={`play-sun-btn ${playingSun ? 'playing' : ''}`}
-              onClick={() => setPlayingSun((v) => !v)}
-              aria-label={
-                playingSun ? 'Pause sun timelapse' : 'Play sun timelapse'
-              }
-              title={
-                playingSun
-                  ? 'Pause sun time-lapse'
-                  : 'Play sun time-lapse (07:30–18:30)'
-              }
-            >
-              {playingSun ? (
-                <Pause className="icon-xs" />
-              ) : (
-                <Play className="icon-xs" />
-              )}
-            </button>
-            <Clock className="icon-xs muted" />
-            <strong className="time-readout">
-              {formatMinutesAsTime(timeMinutesHKT)}
-            </strong>
-            <input
-              type="range"
-              min={7 * 60}
-              max={23 * 60 + 30}
-              step={15}
-              value={Math.max(7 * 60, Math.min(23 * 60 + 30, timeMinutesHKT))}
-              onChange={(e) => {
-                setPlayingSun(false);
-                setTimeMinutesHKT(Number(e.target.value));
-              }}
-              aria-label="HKT time of day"
-            />
-            <button
-              type="button"
-              className="pill-btn"
-              onClick={() => {
-                setPlayingSun(false);
-                setTimeMinutesHKT(getCurrentHktMinutes());
-              }}
-            >
-              Now
-            </button>
-          </div>
-
-          {/* Date / Season Picker */}
-          <div
-            className="level-pills"
-            role="group"
-            aria-label="Season / date selector"
-          >
-            <Calendar className="icon-xs muted" />
-            {seasonPresets.map((preset) => (
-              <button
-                key={preset.id}
-                type="button"
-                className={`pill-btn ${dateStr === preset.dateStr ? 'active' : ''}`}
-                onClick={() => setDateStr(preset.dateStr)}
-              >
-                {preset.label}
-              </button>
-            ))}
-            <input
-              type="date"
-              className="date-input"
-              value={dateStr}
-              onChange={(e) => e.target.value && setDateStr(e.target.value)}
-              aria-label="Custom date"
-              title="Pick any date of the year"
-            />
-          </div>
-
-          {/* 3D Skyscraper Shadows Toggle */}
-          <button
-            type="button"
-            className={`network-toggle ${showShadows ? 'active' : ''}`}
-            onClick={() => setShowShadows((v) => !v)}
-            title="Toggle 3D buildings and live projected sun shadows"
-          >
-            <Building2 className="icon-xs" />
-            <span>3D Shadows</span>
-          </button>
-
-          {/* High-Heat / UV Multiplier Toggle */}
-          {solar.isDaylight && (
-            <button
-              type="button"
-              className={`network-toggle ${heatBoost ? 'heat-active' : ''}`}
-              onClick={() => setHeatBoost((v) => !v)}
-              title="Apply β_env=1.35× penalty to sun-exposed streets"
-            >
-              <Flame className="icon-xs" />
-              <span>{heatBoost ? `Heat ${envMultiplier}×` : 'Heat Boost'}</span>
-            </button>
-          )}
-
-          {/* Accessibility: Step-Free (No Stairs) Toggle */}
-          <button
-            type="button"
-            className={`network-toggle ${avoidStairs ? 'stepfree-active' : ''}`}
-            onClick={() => setAvoidStairs((v) => !v)}
-            title="Avoid stairs (use ramps, escalators, and lifts only)"
-          >
-            <Accessibility className="icon-xs" />
-            <span>Step-Free</span>
-          </button>
-
-          {/* Optional Network Overlay Toggle */}
-          <button
-            type="button"
-            className={`network-toggle ${showNetwork ? 'active' : ''}`}
-            onClick={() => setShowNetwork((v) => !v)}
-          >
-            {showNetwork ? (
-              <Eye className="icon-xs" />
-            ) : (
-              <EyeOff className="icon-xs" />
-            )}
-            <span>Network</span>
-          </button>
-
-          {/* 3D Floor Filter (when Network overlay is active) */}
-          {showNetwork && graph && (
-            <div className="level-pills" role="group" aria-label="Floor level">
-              <Layers className="icon-xs muted" />
+        {/* Collapsible Sun / Time / Layer Options Popover (keeps map unobstructed!) */}
+        {controlsOpen && (
+          <div className="controls-popover">
+            <div className="popover-row">
               <button
                 type="button"
-                className={`pill-btn ${levelFilter === 'all' ? 'active' : ''}`}
-                onClick={() => setLevelFilter('all')}
+                className={`play-sun-btn ${playingSun ? 'playing' : ''}`}
+                onClick={() => setPlayingSun((v) => !v)}
+                aria-label={
+                  playingSun ? 'Pause sun timelapse' : 'Play sun timelapse'
+                }
               >
-                All
+                {playingSun ? (
+                  <Pause className="icon-xs" />
+                ) : (
+                  <Play className="icon-xs" />
+                )}
               </button>
-              {graph.levels.map((lvl) => (
+              <Clock className="icon-xs muted" />
+              <strong className="time-readout">
+                {formatMinutesAsTime(timeMinutesHKT)}
+              </strong>
+              <input
+                type="range"
+                className="flex-range"
+                min={7 * 60}
+                max={23 * 60 + 30}
+                step={15}
+                value={Math.max(
+                  7 * 60,
+                  Math.min(23 * 60 + 30, timeMinutesHKT),
+                )}
+                onChange={(e) => {
+                  setPlayingSun(false);
+                  setTimeMinutesHKT(Number(e.target.value));
+                }}
+                aria-label="HKT time of day"
+              />
+              <button
+                type="button"
+                className="pill-btn"
+                onClick={() => {
+                  setPlayingSun(false);
+                  setTimeMinutesHKT(getCurrentHktMinutes());
+                }}
+              >
+                Now
+              </button>
+            </div>
+
+            <div className="popover-row wrap">
+              <Calendar className="icon-xs muted" />
+              {seasonPresets.map((preset) => (
                 <button
-                  key={lvl}
+                  key={preset.id}
                   type="button"
-                  className={`pill-btn ${levelFilter === lvl ? 'active' : ''}`}
-                  onClick={() => setLevelFilter(lvl)}
+                  className={`pill-btn ${dateStr === preset.dateStr ? 'active' : ''}`}
+                  onClick={() => setDateStr(preset.dateStr)}
                 >
-                  {formatLevel(lvl)}
+                  {preset.label}
                 </button>
               ))}
+              <input
+                type="date"
+                className="date-input"
+                value={dateStr}
+                onChange={(e) => e.target.value && setDateStr(e.target.value)}
+                aria-label="Custom date"
+              />
             </div>
-          )}
-        </div>
+
+            <div className="popover-row wrap">
+              <button
+                type="button"
+                className={`chip-toggle ${showShadows ? 'active' : ''}`}
+                onClick={() => setShowShadows((v) => !v)}
+              >
+                <Building2 className="icon-xs" /> 3D Shadows
+              </button>
+
+              {solar.isDaylight && (
+                <button
+                  type="button"
+                  className={`chip-toggle ${heatBoost ? 'heat-active' : ''}`}
+                  onClick={() => setHeatBoost((v) => !v)}
+                >
+                  <Flame className="icon-xs" />{' '}
+                  {heatBoost ? `Heat ${envMultiplier}×` : 'Heat Boost'}
+                </button>
+              )}
+
+              <button
+                type="button"
+                className={`chip-toggle ${avoidStairs ? 'stepfree-active' : ''}`}
+                onClick={() => setAvoidStairs((v) => !v)}
+              >
+                <Accessibility className="icon-xs" /> Step-Free
+              </button>
+
+              <button
+                type="button"
+                className={`chip-toggle ${showNetwork ? 'active' : ''}`}
+                onClick={() => setShowNetwork((v) => !v)}
+              >
+                {showNetwork ? (
+                  <Eye className="icon-xs" />
+                ) : (
+                  <EyeOff className="icon-xs" />
+                )}{' '}
+                Network
+              </button>
+            </div>
+
+            {showNetwork && graph && (
+              <div className="popover-row wrap">
+                <Layers className="icon-xs muted" />
+                <button
+                  type="button"
+                  className={`pill-btn ${levelFilter === 'all' ? 'active' : ''}`}
+                  onClick={() => setLevelFilter('all')}
+                >
+                  All
+                </button>
+                {graph.levels.map((lvl) => (
+                  <button
+                    key={lvl}
+                    type="button"
+                    className={`pill-btn ${levelFilter === lvl ? 'active' : ''}`}
+                    onClick={() => setLevelFilter(lvl)}
+                  >
+                    {formatLevel(lvl)}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         {pickMode !== 'none' && (
           <div className="pick-banner">
             <MapPin className="icon-xs" />
             <span>
-              Tap anywhere in Hong Kong to set{' '}
+              Tap map to set{' '}
               <strong>
                 {pickMode === 'origin' ? 'Origin (A)' : 'Destination (B)'}
               </strong>
@@ -746,304 +721,312 @@ export function App() {
         )}
       </header>
 
-      {/* On-Demand GPS Button */}
-      <button
-        type="button"
-        className="locate-fab"
-        onClick={handleLocateMe}
-        disabled={locating}
-        aria-label="Locate me"
-        title="Locate me (single GPS fetch)"
-      >
-        <LocateFixed className={`icon-md ${locating ? 'spin' : ''}`} />
-      </button>
+      {/* Bottom Dock: Locate FAB + Collapsible Mobile-First Sheet */}
+      <div className="bottom-dock">
+        <div className="dock-actions">
+          <button
+            type="button"
+            className="locate-fab"
+            onClick={handleLocateMe}
+            disabled={locating}
+            aria-label="Locate me"
+            title="Locate me (single GPS fetch)"
+          >
+            <LocateFixed className={`icon-md ${locating ? 'spin' : ''}`} />
+          </button>
+        </div>
 
-      {/* Bottom Safe-Area Sheet */}
-      <section className="bottom-sheet">
-        {error && <div className="error-banner">{error}</div>}
+        <section className="bottom-sheet">
+          {error && <div className="error-banner">{error}</div>}
 
-        {searchTarget ? (
-          <div className="search-drawer">
-            <div className="search-header">
-              <div className="search-input-wrap">
-                <Search className="icon-sm muted" />
-                <input
-                  type="text"
-                  autoFocus
-                  value={searchText}
-                  onChange={(e) => setSearchText(e.target.value)}
-                  placeholder={`Search anywhere in Hong Kong (EN / 中文)...`}
-                />
-              </div>
-              <button
-                type="button"
-                className="icon-close"
-                onClick={() => setSearchTarget(null)}
-                aria-label="Close search"
-              >
-                <X className="icon-sm" />
-              </button>
-            </div>
-
-            <button
-              type="button"
-              className="tap-map-row"
-              onClick={() => {
-                setPickMode(searchTarget);
-                setSearchTarget(null);
-              }}
-            >
-              <MapPin className="icon-sm brand-icon" />
-              <span>Drop pin directly on map</span>
-            </button>
-
-            <div className="suggestion-list">
-              {searching && (
-                <div className="suggestion-empty">Searching HK addresses…</div>
-              )}
-              {!searching && suggestions.length === 0 && (
-                <div className="suggestion-empty">
-                  No Hong Kong addresses matched your query.
+          {searchTarget ? (
+            <div className="search-drawer">
+              <div className="search-header">
+                <div className="search-input-wrap">
+                  <Search className="icon-sm muted" />
+                  <input
+                    type="text"
+                    autoFocus
+                    value={searchText}
+                    onChange={(e) => setSearchText(e.target.value)}
+                    placeholder="Search anywhere in Hong Kong (EN / 中文)…"
+                  />
                 </div>
-              )}
-              {suggestions.map((place) => (
                 <button
-                  key={place.id}
                   type="button"
-                  className="suggestion-item"
-                  onClick={() => handleSelectPlace(place)}
+                  className="icon-close"
+                  onClick={() => setSearchTarget(null)}
+                  aria-label="Close search"
                 >
-                  <div className="suggestion-name">{place.name}</div>
-                  <div className="suggestion-sub">{place.sublabel}</div>
+                  <X className="icon-sm" />
                 </button>
-              ))}
-            </div>
-          </div>
-        ) : (
-          <div className="route-panel">
-            {/* Origin / Swap / Destination Row */}
-            <div className="od-row">
-              <button
-                type="button"
-                className="od-btn"
-                onClick={() => openSearch('origin')}
-              >
-                <span className="dot dot-a">A</span>
-                <span className="od-label">{origin.displayName}</span>
-              </button>
+              </div>
 
               <button
                 type="button"
-                className="swap-btn"
-                onClick={handleSwap}
-                aria-label="Swap origin and destination"
-                title="Swap A and B"
+                className="tap-map-row"
+                onClick={() => {
+                  setPickMode(searchTarget);
+                  setSearchTarget(null);
+                }}
               >
-                <ArrowLeftRight className="icon-xs" />
+                <MapPin className="icon-sm brand-icon" />
+                <span>Drop pin directly on map</span>
               </button>
 
-              <button
-                type="button"
-                className="od-btn"
-                onClick={() => openSearch('destination')}
-              >
-                <span className="dot dot-b">B</span>
-                <span className="od-label">{destination.displayName}</span>
-              </button>
-            </div>
-
-            {/* Dual-Route Trade-off Headline */}
-            {baseline && shaded ? (
-              <>
-                <div className="tradeoff-headline">
-                  {shaded.cover.totalShadePct > baseline.cover.totalShadePct ? (
-                    <>
-                      Walk <strong>+{extraMins} min</strong> to boost total shade
-                      from <strong>{baseline.cover.totalShadePct}%</strong> to{' '}
-                      <strong className="badge-indoor">
-                        {shaded.cover.totalShadePct}%
-                      </strong>
-                    </>
-                  ) : (
-                    <>
-                      Optimal route is{' '}
-                      <strong className="badge-indoor">
-                        {shaded.cover.totalShadePct}%
-                      </strong>{' '}
-                      shaded ({formatMinutesAsTime(timeMinutesHKT)} HKT)
-                    </>
-                  )}
-                </div>
-
-                <div className="compare-grid">
-                  <button
-                    type="button"
-                    className={`compare-card shaded-card ${focusedRoute === 'shaded' ? 'selected' : ''}`}
-                    onClick={() => setFocusedRoute('shaded')}
-                  >
-                    <div className="compare-title">Shaded / AC Route</div>
-                    <div className="compare-metric">
-                      <strong>{shaded.durationMin} min</strong>
-                      <span>{shaded.distanceM} m</span>
-                    </div>
-                    <div className="compare-sub">
-                      AC/Roof {shaded.cover.shelteredPct}% • Bldg Shade{' '}
-                      {Math.max(
-                        0,
-                        shaded.cover.totalShadePct - shaded.cover.shelteredPct,
-                      )}
-                      %
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    className={`compare-card baseline-card ${focusedRoute === 'baseline' ? 'selected' : ''}`}
-                    onClick={() => setFocusedRoute('baseline')}
-                  >
-                    <div className="compare-title">Fastest (Baseline)</div>
-                    <div className="compare-metric">
-                      <strong>{baseline.durationMin} min</strong>
-                      <span>{baseline.distanceM} m</span>
-                    </div>
-                    <div className="compare-sub">
-                      AC/Roof {baseline.cover.shelteredPct}% • Bldg Shade{' '}
-                      {Math.max(
-                        0,
-                        baseline.cover.totalShadePct -
-                          baseline.cover.shelteredPct,
-                      )}
-                      %
-                    </div>
-                  </button>
-                </div>
-
-                {/* 3D Level Transition Chips + Expandable Step-by-Step Toggle */}
-                {activeRoute && activeRoute.transitions.length > 0 && (
-                  <div className="transitions-row">
-                    <div className="transitions-strip">
-                      {activeRoute.transitions.map((t, idx) => (
-                        <span
-                          key={`${t.nodeId}-${idx}`}
-                          className="transition-chip"
-                        >
-                          {t.text}
-                        </span>
-                      ))}
-                    </div>
-                    {groupedSteps.length > 0 && (
-                      <button
-                        type="button"
-                        className="steps-toggle-btn"
-                        onClick={() => setShowSteps((v) => !v)}
-                      >
-                        <span>Steps ({groupedSteps.length})</span>
-                        {showSteps ? (
-                          <ChevronDown className="icon-xs" />
-                        ) : (
-                          <ChevronUp className="icon-xs" />
-                        )}
-                      </button>
-                    )}
+              <div className="suggestion-list">
+                {searching && (
+                  <div className="suggestion-empty">Searching HK addresses…</div>
+                )}
+                {!searching && suggestions.length === 0 && (
+                  <div className="suggestion-empty">
+                    No Hong Kong addresses matched your query.
                   </div>
                 )}
-
-                {showSteps && groupedSteps.length > 0 && (
-                  <ol className="steps-list">
-                    {groupedSteps.map((step) => (
-                      <li key={step.id} className="step-item">
-                        <span className={`step-dot type-${step.visualType}`} />
-                        <span className="step-label">{step.label}</span>
-                        <span className="step-dist">{step.distanceM} m</span>
-                      </li>
-                    ))}
-                  </ol>
-                )}
-              </>
-            ) : routingPending ? (
-              <div className="tradeoff-headline muted">
-                Stitching Hong Kong 3D tiles & computing routes…
-              </div>
-            ) : (
-              <div className="tradeoff-headline muted">
-                No walkable path connects these two points (e.g. separated by
-                Victoria Harbour or closed passages).
-              </div>
-            )}
-
-            {/* Shade Priority Slider */}
-            <div className="slider-row">
-              <label htmlFor="shade-slider" className="slider-label">
-                <span>Fastest</span>
-                <strong>Shade Priority: {shadePriority.toFixed(1)}×</strong>
-                <span>Max AC</span>
-              </label>
-              <input
-                id="shade-slider"
-                type="range"
-                min="0"
-                max="3"
-                step="0.2"
-                value={shadePriority}
-                onChange={(e) => setShadePriority(Number(e.target.value))}
-              />
-            </div>
-
-            {/* Compact Legend + Worker Timing + Share */}
-            <div className="legend-footer">
-              <div className="legend-mini">
-                <button
-                  type="button"
-                  className={`mini-chip indoor ${visibleCovers.indoor ? 'on' : 'off'}`}
-                  onClick={() => toggleCover('indoor')}
-                >
-                  <Snowflake className="icon-xs" /> AC
-                </button>
-                <button
-                  type="button"
-                  className={`mini-chip covered ${visibleCovers.covered ? 'on' : 'off'}`}
-                  onClick={() => toggleCover('covered')}
-                >
-                  <Umbrella className="icon-xs" /> Covered
-                </button>
-                <span className="mini-chip bldg-shade on">
-                  <Building2 className="icon-xs" /> Bldg Shade
-                </span>
-                <button
-                  type="button"
-                  className={`mini-chip exposed ${visibleCovers.exposed ? 'on' : 'off'}`}
-                  onClick={() => toggleCover('exposed')}
-                >
-                  <Sun className="icon-xs" /> Sun
-                </button>
-              </div>
-              <div className="footer-right">
-                {routes && (
-                  <span className="worker-time">
-                    A* {routes.computeTimeMs.toFixed(1)} ms
-                  </span>
-                )}
-                <button
-                  type="button"
-                  className="share-btn"
-                  onClick={handleShareRoute}
-                  title="Copy shareable route link"
-                >
-                  {copiedShare ? (
-                    <>
-                      <Check className="icon-xs" /> Copied
-                    </>
-                  ) : (
-                    <>
-                      <Share2 className="icon-xs" /> Share
-                    </>
-                  )}
-                </button>
+                {suggestions.map((place) => (
+                  <button
+                    key={place.id}
+                    type="button"
+                    className="suggestion-item"
+                    onClick={() => handleSelectPlace(place)}
+                  >
+                    <div className="suggestion-name">{place.name}</div>
+                    <div className="suggestion-sub">{place.sublabel}</div>
+                  </button>
+                ))}
               </div>
             </div>
-          </div>
-        )}
-      </section>
+          ) : (
+            <div className="route-panel">
+              {/* Collapse / Peek Handle */}
+              <button
+                type="button"
+                className="sheet-handle-btn"
+                onClick={() => setSheetCollapsed((v) => !v)}
+                aria-label={sheetCollapsed ? 'Expand route details' : 'Collapse route details'}
+              >
+                <span className="sheet-handle-bar" />
+              </button>
+
+              {/* Origin / Swap / Destination Row */}
+              <div className="od-row">
+                <button
+                  type="button"
+                  className="od-btn"
+                  onClick={() => openSearch('origin')}
+                >
+                  <span className="dot dot-a">A</span>
+                  <span className="od-label">{origin.displayName}</span>
+                </button>
+
+                <button
+                  type="button"
+                  className="swap-btn"
+                  onClick={handleSwap}
+                  aria-label="Swap origin and destination"
+                >
+                  <ArrowLeftRight className="icon-xs" />
+                </button>
+
+                <button
+                  type="button"
+                  className="od-btn"
+                  onClick={() => openSearch('destination')}
+                >
+                  <span className="dot dot-b">B</span>
+                  <span className="od-label">{destination.displayName}</span>
+                </button>
+              </div>
+
+              {/* Compact Peek Summary vs. Expanded Route Card */}
+              {baseline && shaded ? (
+                sheetCollapsed ? (
+                  <button
+                    type="button"
+                    className="peek-summary"
+                    onClick={() => setSheetCollapsed(false)}
+                  >
+                    <span>
+                      <strong>{shaded.durationMin} min</strong> ({shaded.distanceM} m) ·{' '}
+                      <strong className="badge-indoor">
+                        {shaded.cover.totalShadePct}% shade
+                      </strong>{' '}
+                      vs {baseline.cover.totalShadePct}%
+                    </span>
+                    <ChevronUp className="icon-sm muted" />
+                  </button>
+                ) : (
+                  <>
+                    <div className="headline-row">
+                      <div className="tradeoff-headline">
+                        {shaded.cover.totalShadePct >
+                        baseline.cover.totalShadePct ? (
+                          <>
+                            <strong>+{extraMins} min</strong> →{' '}
+                            <strong>{baseline.cover.totalShadePct}%</strong> to{' '}
+                            <strong className="badge-indoor">
+                              {shaded.cover.totalShadePct}% shade
+                            </strong>
+                          </>
+                        ) : (
+                          <>
+                            <strong className="badge-indoor">
+                              {shaded.cover.totalShadePct}% shaded
+                            </strong>{' '}
+                            ({formatMinutesAsTime(timeMinutesHKT)} HKT)
+                          </>
+                        )}
+                      </div>
+
+                      <div className="inline-tools">
+                        {groupedSteps.length > 0 && (
+                          <button
+                            type="button"
+                            className="mini-action-btn"
+                            onClick={() => setShowSteps((v) => !v)}
+                          >
+                            Steps ({groupedSteps.length})
+                            {showSteps ? (
+                              <ChevronDown className="icon-xs" />
+                            ) : (
+                              <ChevronUp className="icon-xs" />
+                            )}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="mini-action-btn"
+                          onClick={handleShareRoute}
+                          title="Copy shareable route link"
+                        >
+                          {copiedShare ? (
+                            <Check className="icon-xs" />
+                          ) : (
+                            <Share2 className="icon-xs" />
+                          )}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="compare-grid">
+                      <button
+                        type="button"
+                        className={`compare-card shaded-card ${focusedRoute === 'shaded' ? 'selected' : ''}`}
+                        onClick={() => setFocusedRoute('shaded')}
+                      >
+                        <div className="compare-top">
+                          <span className="compare-title">Shaded / AC</span>
+                          <span className="compare-dist">{shaded.distanceM} m</span>
+                        </div>
+                        <div className="compare-metric">
+                          <strong>{shaded.durationMin} min</strong>
+                          <span className="compare-sub">
+                            AC {shaded.cover.shelteredPct}% · Shade{' '}
+                            {Math.max(
+                              0,
+                              shaded.cover.totalShadePct -
+                                shaded.cover.shelteredPct,
+                            )}
+                            %
+                          </span>
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        className={`compare-card baseline-card ${focusedRoute === 'baseline' ? 'selected' : ''}`}
+                        onClick={() => setFocusedRoute('baseline')}
+                      >
+                        <div className="compare-top">
+                          <span className="compare-title">Fastest</span>
+                          <span className="compare-dist">
+                            {baseline.distanceM} m
+                          </span>
+                        </div>
+                        <div className="compare-metric">
+                          <strong>{baseline.durationMin} min</strong>
+                          <span className="compare-sub">
+                            AC {baseline.cover.shelteredPct}% · Shade{' '}
+                            {Math.max(
+                              0,
+                              baseline.cover.totalShadePct -
+                                baseline.cover.shelteredPct,
+                            )}
+                            %
+                          </span>
+                        </div>
+                      </button>
+                    </div>
+
+                    {showSteps && groupedSteps.length > 0 && (
+                      <ol className="steps-list">
+                        {groupedSteps.map((step) => (
+                          <li key={step.id} className="step-item">
+                            <span
+                              className={`step-dot type-${step.visualType}`}
+                            />
+                            <span className="step-label">{step.label}</span>
+                            <span className="step-dist">
+                              {step.distanceM} m
+                            </span>
+                          </li>
+                        ))}
+                      </ol>
+                    )}
+
+                    {/* Compact Shade Priority Slider + Subtle Color Legend */}
+                    <div className="slider-footer">
+                      <div className="slider-inline">
+                        <span className="slider-cap">Fast</span>
+                        <input
+                          id="shade-slider"
+                          type="range"
+                          min="0"
+                          max="3"
+                          step="0.2"
+                          value={shadePriority}
+                          onChange={(e) =>
+                            setShadePriority(Number(e.target.value))
+                          }
+                          aria-label="Shade priority"
+                        />
+                        <span className="slider-cap">Max AC</span>
+                      </div>
+                      <div className="dot-legend" aria-label="Route legend">
+                        <span>
+                          <i className="ldot indoor" />
+                          AC
+                        </span>
+                        <span>
+                          <i className="ldot covered" />
+                          Roof
+                        </span>
+                        <span>
+                          <i className="ldot shade" />
+                          Shade
+                        </span>
+                        <span>
+                          <i className="ldot sun" />
+                          Sun
+                        </span>
+                      </div>
+                    </div>
+                  </>
+                )
+              ) : routingPending ? (
+                <div className="tradeoff-headline muted">
+                  Stitching Hong Kong 3D tiles…
+                </div>
+              ) : (
+                <div className="tradeoff-headline muted">
+                  No walkable path between these points (e.g. across Victoria
+                  Harbour).
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+      </div>
     </div>
   );
 }

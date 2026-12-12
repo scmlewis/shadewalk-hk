@@ -593,8 +593,11 @@ export function ShadeMap({
           }
         }
       }
+      const isMobile = window.innerWidth < 560;
       map.fitBounds(bounds, {
-        padding: { top: 112, right: 54, bottom: 295, left: 36 },
+        padding: isMobile
+          ? { top: 76, right: 28, bottom: 235, left: 28 }
+          : { top: 84, right: 54, bottom: 230, left: 36 },
         maxZoom: 17.2,
         duration: 650,
       });
