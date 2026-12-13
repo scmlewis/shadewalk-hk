@@ -345,6 +345,10 @@ export function App() {
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     window.localStorage.setItem('shadewalk-theme', theme);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute('content', theme === 'dark' ? '#0b0f14' : '#ecebe7');
+    }
   }, [theme]);
 
   useEffect(() => {

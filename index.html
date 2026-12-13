@@ -32,6 +32,40 @@
     <link rel="alternate" hreflang="x-default" href="https://shadewalk-hk.vercel.app/" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
 
+    <!-- Prevent theme flash (FOUC) before first paint -->
+    <style>
+      html,
+      body,
+      #root {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100dvh;
+        background: #ecebe7;
+      }
+      html[data-theme='dark'],
+      html[data-theme='dark'] body,
+      html[data-theme='dark'] #root {
+        background: #0b0f14;
+      }
+    </style>
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('shadewalk-theme');
+          var theme =
+            saved === 'light' || saved === 'dark'
+              ? saved
+              : window.matchMedia('(prefers-color-scheme: dark)').matches
+                ? 'dark'
+                : 'light';
+          document.documentElement.dataset.theme = theme;
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', theme === 'dark' ? '#0b0f14' : '#ecebe7');
+        } catch (e) {}
+      })();
+    </script>
+
     <!-- Open Graph (Facebook, WhatsApp, LinkedIn, iMessage) -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="ShadeWalk HK · 香港遮蔭行" />
@@ -160,8 +194,8 @@
     />
   </head>
   <body>
-    <div id="root">
-      <!-- Pre-mount semantic summary for search engines and AI crawlers (replaced on React mount) -->
+    <div id="root"></div>
+    <noscript>
       <main style="font-family: sans-serif; padding: 2rem; max-width: 720px; margin: 0 auto; color: #f2f5f8; background: #0b0f14;">
         <h1>ShadeWalk HK (香港遮蔭行) — Hong Kong 3D Shade &amp; AC Walking Routes</h1>
         <p>
@@ -172,7 +206,7 @@
           比較全港最快步行路線與最多冷氣商場、有蓋行人天橋及大廈陰影的避曬路線，支援實時太陽陰影模擬、無障礙（免樓梯）模式及中英文地址搜尋。
         </p>
       </main>
-    </div>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
