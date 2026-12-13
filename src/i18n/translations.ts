@@ -2,6 +2,7 @@ export type Locale = 'en' | 'zh-HK';
 
 export interface Translations {
   appName: string;
+  pageTitle: string;
   searchPlaceholder: string;
   searchFromPlaceholder: string;
   searchToPlaceholder: string;
@@ -36,6 +37,9 @@ export interface Translations {
   share: string;
   copied: string;
   minUnit: string;
+  formatDistance: (meters: number) => string;
+  formatFloor: (level: number) => string;
+  formatCompass: (dir: string) => string;
   tradeoffBoost: (extraMin: number, basePct: number, shadedPct: number) => string;
   tradeoffOptimal: (pct: number, timeStr: string) => string;
   peekSummary: (min: number, distM: number, shadedPct: number, basePct: number) => string;
@@ -52,7 +56,6 @@ export interface Translations {
   stepFree: string;
   network: string;
   allLevels: string;
-  ground: string;
   stepEscalator: (lvl: string) => string;
   stepStairs: (lvl: string) => string;
   stepLift: (lvl: string) => string;
@@ -67,50 +70,93 @@ export interface Translations {
   stopWalk: string;
   remainingText: (min: number, distM: number) => string;
   offlineBadge: string;
+  ariaSwap: string;
+  ariaClose: string;
+  ariaOptions: string;
+  ariaDarkMode: string;
+  ariaSwitchLang: string;
+  ariaExpandSheet: string;
+  ariaCollapseSheet: string;
+  ariaPlaySun: string;
+  ariaPauseSun: string;
+  ariaShadePriority: string;
+  ariaTimeOfDay: string;
+  ariaCustomDate: string;
+}
+
+const COMPASS_ZH: Record<string, string> = {
+  N: '北',
+  NE: '東北',
+  E: '東',
+  SE: '東南',
+  S: '南',
+  SW: '西南',
+  W: '西',
+  NW: '西北',
+};
+
+function fmtDistEn(meters: number): string {
+  if (meters >= 1000) return `${(meters / 1000).toFixed(1)} km`;
+  return `${Math.round(meters)} m`;
+}
+
+function fmtDistZh(meters: number): string {
+  if (meters >= 1000) return `${(meters / 1000).toFixed(1)} 公里`;
+  return `${Math.round(meters)} 米`;
 }
 
 export const TRANSLATIONS: Record<Locale, Translations> = {
   en: {
     appName: 'ShadeWalk HK',
+    pageTitle: 'ShadeWalk HK — Shade & AC Walking Routes',
     searchPlaceholder: 'Search anywhere in Hong Kong (EN / 中文)…',
-    searchFromPlaceholder: 'Choose starting point (EN / 中文)…',
-    searchToPlaceholder: 'Choose destination (EN / 中文)…',
+    searchFromPlaceholder: 'Starting point (EN / 中文)…',
+    searchToPlaceholder: 'Destination (EN / 中文)…',
     fromLabel: 'From',
     toLabel: 'To',
     myLocation: 'My Location',
     useMyLocation: 'Use My Location',
-    locatingGps: 'Getting GPS location…',
-    gpsOutsideHk: 'Current GPS is outside Hong Kong bounds.',
+    locatingGps: 'Locating…',
+    gpsOutsideHk: 'Your current GPS location is outside Hong Kong.',
     gpsUnavailable: 'Unable to access GPS location.',
     dropPinOnMap: 'Drop pin on map',
-    tapMapPromptOrigin: 'Tap map to set starting point (A)',
-    tapMapPromptDest: 'Tap map to set destination (B)',
+    tapMapPromptOrigin: 'Tap the map to set starting point (A)',
+    tapMapPromptDest: 'Tap the map to set destination (B)',
     cancel: 'Cancel',
     searchingAddresses: 'Searching Hong Kong addresses…',
-    noSearchResults: 'No Hong Kong addresses matched your search.',
+    noSearchResults: 'No matching Hong Kong addresses found.',
     regionAll: 'All HK',
     regionHkIsland: 'HK Island',
     regionKowloon: 'Kowloon',
     regionNewTerritories: 'New Territories',
     shadedRoute: 'Shaded / AC',
     fastestRoute: 'Fastest',
-    acRoof: 'AC/Roof',
+    acRoof: 'AC / Roof',
     bldgShade: 'Shade',
     sun: 'Sun',
     ac: 'AC',
     roof: 'Roof',
     shade: 'Shade',
-    fast: 'Fast',
-    maxAc: 'Max AC',
+    fast: 'Faster',
+    maxAc: 'Max shade',
     stepsBtn: (n) => `Steps (${n})`,
-    share: 'Share',
-    copied: 'Copied',
+    share: 'Share route',
+    copied: 'Link copied',
     minUnit: 'min',
+    formatDistance: fmtDistEn,
+    formatFloor: (lvl) => {
+      if (lvl === 0) return 'Ground';
+      if (lvl > 0) return `L${lvl}`;
+      return `B${Math.abs(lvl)}`;
+    },
+    formatCompass: (dir) => dir,
     tradeoffBoost: (extra, base, shaded) =>
-      `+${extra} min → ${base}% to ${shaded}% shade`,
-    tradeoffOptimal: (pct, timeStr) => `${pct}% shaded (${timeStr} HKT)`,
+      extra <= 0
+        ? `Same time · ${base}% → ${shaded}% shade`
+        : `+${extra} min · ${base}% → ${shaded}% shade`,
+    tradeoffOptimal: (pct, timeStr) => `${pct}% shaded · ${timeStr} HKT`,
     peekSummary: (min, dist, shaded, base) =>
-      `${min} min (${dist} m) · ${shaded}% shade vs ${base}%`,
+      `${min} min (${fmtDistEn(dist)}) · ${shaded}% shade vs ${base}%`,
     stitchingTiles: 'Loading Hong Kong 3D route…',
     noWalkablePath:
       'No walkable path between these points (e.g. across Victoria Harbour).',
@@ -123,27 +169,40 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     heatBoost: 'Heat Boost',
     heatActive: (m) => `Heat ${m}×`,
     stepFree: 'Step-Free',
-    network: 'Network',
+    network: 'Walkways',
     allLevels: 'All',
-    ground: 'Ground',
-    stepEscalator: (lvl) => `Take escalator to ${lvl}`,
-    stepStairs: (lvl) => `Take stairs to ${lvl}`,
-    stepLift: (lvl) => `Take lift to ${lvl}`,
+    stepEscalator: (lvl) => `Escalator to ${lvl}`,
+    stepStairs: (lvl) => `Stairs to ${lvl}`,
+    stepLift: (lvl) => `Lift to ${lvl}`,
     stepIndoor: (lvl) => `Indoor AC walkway (${lvl})`,
     stepCovered: (lvl) => `Covered walkway (${lvl})`,
-    stepBldgShaded: (lvl) => `Skyscraper-shaded street (${lvl})`,
-    stepExposed: (lvl) => `Sun-exposed street (${lvl})`,
-    pinnedAt: (lat, lon) => `Pinned (${lat.toFixed(4)}, ${lon.toFixed(4)})`,
+    stepBldgShaded: (lvl) => `Building-shaded street (${lvl})`,
+    stepExposed: (lvl) => `Sunlit street (${lvl})`,
+    pinnedAt: (lat, lon) => `Pinned (${lat.toFixed(3)}, ${lon.toFixed(3)})`,
     nightLabel: 'Night',
     recentPlaces: 'Recent',
     startWalk: 'Walk',
     stopWalk: 'Stop',
-    remainingText: (min, dist) => `Live · ${min} min (${dist} m) left`,
+    remainingText: (min, dist) =>
+      `Live · ${min} min (${fmtDistEn(dist)}) left`,
     offlineBadge: 'Offline',
+    ariaSwap: 'Swap starting point and destination',
+    ariaClose: 'Close panel',
+    ariaOptions: 'Sun, time and map options',
+    ariaDarkMode: 'Toggle dark mode',
+    ariaSwitchLang: 'Switch language to Traditional Chinese',
+    ariaExpandSheet: 'Expand route details',
+    ariaCollapseSheet: 'Collapse route details',
+    ariaPlaySun: 'Play sun time-lapse',
+    ariaPauseSun: 'Pause sun time-lapse',
+    ariaShadePriority: 'Shade priority',
+    ariaTimeOfDay: 'Hong Kong time of day',
+    ariaCustomDate: 'Select date',
   },
 
   'zh-HK': {
     appName: '香港遮蔭行',
+    pageTitle: '香港遮蔭行 — 全港冷氣及遮蔭步行路線',
     searchPlaceholder: '搜尋全港地點（中文 / EN）…',
     searchFromPlaceholder: '輸入起點（中文 / EN）…',
     searchToPlaceholder: '輸入目的地（中文 / EN）…',
@@ -151,10 +210,10 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     toLabel: '終點',
     myLocation: '我的位置',
     useMyLocation: '使用我的位置',
-    locatingGps: '正在定位…',
+    locatingGps: '定位中…',
     gpsOutsideHk: '目前位置超出香港範圍。',
-    gpsUnavailable: '無法取得 GPS 定位。',
-    dropPinOnMap: '在地圖上點選位置',
+    gpsUnavailable: '未能取得 GPS 定位。',
+    dropPinOnMap: '地圖點選位置',
     tapMapPromptOrigin: '點選地圖設定起點 (A)',
     tapMapPromptDest: '點選地圖設定終點 (B)',
     cancel: '取消',
@@ -164,53 +223,74 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     regionHkIsland: '港島',
     regionKowloon: '九龍',
     regionNewTerritories: '新界',
-    shadedRoute: '遮蔭 / 冷氣',
+    shadedRoute: '遮蔭冷氣',
     fastestRoute: '最快路線',
-    acRoof: '冷氣/有蓋',
-    bldgShade: '大廈陰影',
+    acRoof: '有蓋/冷氣',
+    bldgShade: '陰影',
     sun: '日曬',
     ac: '冷氣',
     roof: '有蓋',
     shade: '陰影',
-    fast: '最快',
-    maxAc: '最多冷氣',
-    stepsBtn: (n) => `路線 (${n})`,
-    share: '分享',
-    copied: '已複製',
+    fast: '求快',
+    maxAc: '最避曬',
+    stepsBtn: (n) => `步程 (${n})`,
+    share: '分享路線',
+    copied: '已複製連結',
     minUnit: '分鐘',
+    formatDistance: fmtDistZh,
+    formatFloor: (lvl) => {
+      if (lvl === 0) return '地面';
+      if (lvl > 0) return `${lvl}樓`;
+      return `地庫 B${Math.abs(lvl)}`;
+    },
+    formatCompass: (dir) => COMPASS_ZH[dir] ?? dir,
     tradeoffBoost: (extra, base, shaded) =>
-      `多行 ${extra} 分鐘 → 遮蔭由 ${base}% 升至 ${shaded}%`,
-    tradeoffOptimal: (pct, timeStr) => `遮蔭率 ${pct}%（香港時間 ${timeStr}）`,
+      extra <= 0
+        ? `同等步程 · 遮蔭 ${base}% → ${shaded}%`
+        : `多行 ${extra} 分鐘 · 遮蔭 ${base}% → ${shaded}%`,
+    tradeoffOptimal: (pct, timeStr) => `總遮蔭 ${pct}% · 香港時間 ${timeStr}`,
     peekSummary: (min, dist, shaded, base) =>
-      `${min} 分鐘（${dist} 米）· 遮蔭 ${shaded}%（對比 ${base}%）`,
-    stitchingTiles: '正在載入香港 3D 路線…',
-    noWalkablePath: '兩點之間沒有可步行的路徑（例如隔海）。',
+      `${min} 分鐘（${fmtDistZh(dist)}）· 遮蔭 ${shaded}%（對比 ${base}%）`,
+    stitchingTiles: '正在載入全港 3D 路線…',
+    noWalkablePath: '此兩點無法直接步行前往（如隔維港或無行人通道）。',
     now: '現在',
     today: '今日',
     summerSolstice: '夏至 6/21',
     equinox: '秋分 9/22',
     winterSolstice: '冬至 12/21',
     shadows3d: '3D 陰影',
-    heatBoost: '酷熱加強',
-    heatActive: (m) => `酷熱 ${m}×`,
-    stepFree: '無障礙 (避樓梯)',
+    heatBoost: '避曬加強',
+    heatActive: (m) => `避曬 ${m}×`,
+    stepFree: '無障礙（免樓梯）',
     network: '行人網絡',
     allLevels: '全部',
-    ground: '地面',
     stepEscalator: (lvl) => `乘扶手電梯往 ${lvl}`,
-    stepStairs: (lvl) => `行樓梯往 ${lvl}`,
+    stepStairs: (lvl) => `經樓梯往 ${lvl}`,
     stepLift: (lvl) => `乘升降機往 ${lvl}`,
     stepIndoor: (lvl) => `室內冷氣通道（${lvl}）`,
-    stepCovered: (lvl) => `有蓋行人道（${lvl}）`,
-    stepBldgShaded: (lvl) => `大廈陰影街道（${lvl}）`,
-    stepExposed: (lvl) => `無遮擋日曬街道（${lvl}）`,
-    pinnedAt: (lat, lon) => `已標記（${lat.toFixed(4)}, ${lon.toFixed(4)}）`,
+    stepCovered: (lvl) => `有蓋通道（${lvl}）`,
+    stepBldgShaded: (lvl) => `樓宇遮蔭街道（${lvl}）`,
+    stepExposed: (lvl) => `露天街道（${lvl}）`,
+    pinnedAt: (lat, lon) => `自選地點（${lat.toFixed(3)}, ${lon.toFixed(3)}）`,
     nightLabel: '夜間',
     recentPlaces: '最近地點',
-    startWalk: '導航',
-    stopWalk: '結束',
-    remainingText: (min, dist) => `實時導航 · 剩餘 ${min} 分鐘（${dist} 米）`,
+    startWalk: '開始行',
+    stopWalk: '停止',
+    remainingText: (min, dist) =>
+      `實時導航 · 餘下 ${min} 分鐘（${fmtDistZh(dist)}）`,
     offlineBadge: '離線',
+    ariaSwap: '互換起點與終點',
+    ariaClose: '關閉面板',
+    ariaOptions: '太陽、時間及地圖選項',
+    ariaDarkMode: '切換深淺色模式',
+    ariaSwitchLang: '切換至英文',
+    ariaExpandSheet: '展開路線詳情',
+    ariaCollapseSheet: '收起路線詳情',
+    ariaPlaySun: '播放太陽陰影縮時',
+    ariaPauseSun: '暫停太陽陰影縮時',
+    ariaShadePriority: '遮蔭優先程度',
+    ariaTimeOfDay: '香港時間',
+    ariaCustomDate: '選擇日期',
   },
 };
 

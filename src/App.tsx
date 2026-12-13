@@ -69,7 +69,6 @@ import type { BuildingDataset } from './types/buildings';
 import type { CoverType } from './types/graph';
 import type { TileManifest } from './types/tiles';
 import {
-  formatLevel,
   parseRoutingGraph,
   type ParsedGraphData,
 } from './utils/graphGeoJson';
@@ -134,7 +133,7 @@ function groupRouteSteps(
       continue;
     }
 
-    const lvlStr = seg.vLevel === 0 ? t.ground : formatLevel(seg.vLevel);
+    const lvlStr = t.formatFloor(seg.vLevel);
     let label: string;
     if (seg.mode === 'escalator') label = t.stepEscalator(lvlStr);
     else if (seg.mode === 'stairs') label = t.stepStairs(lvlStr);
@@ -350,8 +349,9 @@ export function App() {
 
   useEffect(() => {
     document.documentElement.lang = locale;
+    document.title = t.pageTitle;
     window.localStorage.setItem('shadewalk-locale', locale);
-  }, [locale]);
+  }, [locale, t.pageTitle]);
 
   // Track online/offline status (useful underground in HK MTR concourses)
   useEffect(() => {
@@ -674,6 +674,10 @@ export function App() {
   const activeFilterCount =
     (avoidStairs ? 1 : 0) + (heatBoost ? 1 : 0) + (showNetwork ? 1 : 0);
 
+  const solarLabel = solar.isDaylight
+    ? `${solar.altitudeDeg}° ${t.formatCompass(solar.azimuthCompass)}`
+    : t.nightLabel;
+
   const seasonLabel = (id: string): string => {
     if (id === 'today') return t.today;
     if (id === 'summer') return t.summerSolstice;
@@ -729,8 +733,8 @@ export function App() {
             type="button"
             className="lang-btn"
             onClick={() => setLocale((l) => (l === 'en' ? 'zh-HK' : 'en'))}
-            aria-label="Switch language"
-            title="切換語言 / Switch Language"
+            aria-label={t.ariaSwitchLang}
+            title={t.ariaSwitchLang}
           >
             {locale === 'en' ? '繁' : 'EN'}
           </button>
@@ -739,8 +743,8 @@ export function App() {
             type="button"
             className={`icon-action-btn ${controlsOpen || activeFilterCount > 0 ? 'active' : ''}`}
             onClick={toggleControls}
-            aria-label="Sun and map options"
-            title={`${weather ? `${weather.tempC}°C · ` : ''}${solar.isDaylight ? solar.label : t.nightLabel}`}
+            aria-label={t.ariaOptions}
+            title={`${weather ? `${weather.tempC}°C · ` : ''}${solarLabel}`}
           >
             <SlidersHorizontal className="icon-xs" />
             {activeFilterCount > 0 && (
@@ -752,7 +756,8 @@ export function App() {
             type="button"
             className="icon-action-btn"
             onClick={() => setTheme((th) => (th === 'light' ? 'dark' : 'light'))}
-            aria-label="Toggle dark mode"
+            aria-label={t.ariaDarkMode}
+            title={t.ariaDarkMode}
           >
             {theme === 'light' ? (
               <Moon className="icon-xs" />
@@ -817,7 +822,8 @@ export function App() {
                   type="button"
                   className="icon-close"
                   onClick={handleSwap}
-                  aria-label="Swap origin and destination"
+                  aria-label={t.ariaSwap}
+                  title={t.ariaSwap}
                 >
                   <ArrowUpDown className="icon-xs" />
                 </button>
@@ -825,7 +831,8 @@ export function App() {
                   type="button"
                   className="icon-close"
                   onClick={() => setTripEditorOpen(false)}
-                  aria-label="Close trip editor"
+                  aria-label={t.ariaClose}
+                  title={t.ariaClose}
                 >
                   <X className="icon-sm" />
                 </button>
@@ -944,7 +951,7 @@ export function App() {
                 ) : (
                   <Moon className="icon-xs" />
                 )}
-                {solar.isDaylight ? solar.label : t.nightLabel}
+                {solarLabel}
               </span>
             </div>
 
@@ -953,9 +960,8 @@ export function App() {
                 type="button"
                 className={`play-sun-btn ${playingSun ? 'playing' : ''}`}
                 onClick={() => setPlayingSun((v) => !v)}
-                aria-label={
-                  playingSun ? 'Pause sun timelapse' : 'Play sun timelapse'
-                }
+                aria-label={playingSun ? t.ariaPauseSun : t.ariaPlaySun}
+                title={playingSun ? t.ariaPauseSun : t.ariaPlaySun}
               >
                 {playingSun ? (
                   <Pause className="icon-xs" />
@@ -981,7 +987,7 @@ export function App() {
                   setPlayingSun(false);
                   setTimeMinutesHKT(Number(e.target.value));
                 }}
-                aria-label="HKT time of day"
+                aria-label={t.ariaTimeOfDay}
               />
               <button
                 type="button"
@@ -1012,7 +1018,7 @@ export function App() {
                 className="date-input"
                 value={dateStr}
                 onChange={(e) => e.target.value && setDateStr(e.target.value)}
-                aria-label="Custom date"
+                aria-label={t.ariaCustomDate}
               />
             </div>
 
@@ -1075,7 +1081,7 @@ export function App() {
                     className={`pill-btn ${levelFilter === lvl ? 'active' : ''}`}
                     onClick={() => setLevelFilter(lvl)}
                   >
-                    {formatLevel(lvl)}
+                    {t.formatFloor(lvl)}
                   </button>
                 ))}
               </div>
@@ -1127,9 +1133,7 @@ export function App() {
               className="sheet-handle-btn"
               onClick={() => setSheetCollapsed((v) => !v)}
               aria-label={
-                sheetCollapsed
-                  ? 'Expand route details'
-                  : 'Collapse route details'
+                sheetCollapsed ? t.ariaExpandSheet : t.ariaCollapseSheet
               }
             >
               <span className="sheet-handle-bar" />
@@ -1238,7 +1242,7 @@ export function App() {
                       <div className="compare-top">
                         <span className="compare-title">{t.shadedRoute}</span>
                         <span className="compare-dist mono">
-                          {shaded.distanceM} m
+                          {t.formatDistance(shaded.distanceM)}
                         </span>
                       </div>
                       <div className="compare-metric">
@@ -1297,7 +1301,7 @@ export function App() {
                       <div className="compare-top">
                         <span className="compare-title">{t.fastestRoute}</span>
                         <span className="compare-dist mono">
-                          {baseline.distanceM} m
+                          {t.formatDistance(baseline.distanceM)}
                         </span>
                       </div>
                       <div className="compare-metric">
@@ -1366,7 +1370,7 @@ export function App() {
                               />
                               <span className="step-label">{step.label}</span>
                               <span className="step-dist">
-                                {step.distanceM} m
+                                {t.formatDistance(step.distanceM)}
                               </span>
                             </button>
                           </li>
@@ -1388,7 +1392,7 @@ export function App() {
                         onChange={(e) =>
                           setShadePriority(Number(e.target.value))
                         }
-                        aria-label="Shade priority"
+                        aria-label={t.ariaShadePriority}
                       />
                       <span className="slider-cap">{t.maxAc}</span>
                     </div>

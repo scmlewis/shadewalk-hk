@@ -116,6 +116,7 @@ interface AlsResponse {
           BuildingName?: string;
           ChiEstate?: { EstateName?: string };
           ChiStreet?: { StreetName?: string };
+          ChiDistrict?: { DcDistrict?: string };
         };
         GeospatialInformation?:
           | { Latitude?: string; Longitude?: string }
@@ -181,7 +182,9 @@ export async function searchHkPlaces(
       if (!displayName || seen.has(displayName.toLowerCase())) continue;
       seen.add(displayName.toLowerCase());
 
-      const districtTag = eng?.EngDistrict?.DcDistrict;
+      const districtTag = isZh
+        ? chi?.ChiDistrict?.DcDistrict || eng?.EngDistrict?.DcDistrict
+        : eng?.EngDistrict?.DcDistrict;
       const secondary = isZh ? engName : chiName;
       const subParts = [secondary, districtTag || ''].filter(Boolean);
 
