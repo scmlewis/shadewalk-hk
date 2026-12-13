@@ -1,0 +1,42 @@
+# ShadeWalk HK (香港遮蔭行)
+
+> Territory-wide 3D shade, air-conditioned walkway, and live skyscraper shadow walking route planner for Hong Kong.
+
+## Summary
+ShadeWalk HK is a free, zero-backend Progressive Web App (PWA) built for walking in Hong Kong's heat and rain. Instead of optimizing only for shortest 2D distance, it compares the **Fastest** route against the **Most Shaded / Air-Conditioned** route using a 3D pedestrian graph (indoor AC malls, covered footbridges, underground subways, escalators, lifts, and stairs) combined with real-time 3D building shadow raycasting.
+
+- **Live App:** https://shadewalk-hk.vercel.app/
+- **Source Code:** https://github.com/scmlewis/shadewalk-hk
+- **Languages:** English (`en-HK`) and Traditional Chinese (`zh-Hant-HK`, 香港繁體中文)
+- **Coverage:** 100% of Hong Kong (Hong Kong Island, Kowloon, New Territories, and Lantau — 750 spatial tiles, 150,791 3D pedestrian nodes, 356,213 directed edges, and 119,114 3D building footprints).
+
+## Key Capabilities
+- **3D AC & Covered Routing:** Routes through air-conditioned malls (IFC, Pacific Place, Cityplaza, Times Square, Hysan Place, Harbour City, K11, Langham Place, New Town Plaza, apm), elevated covered footbridges, and public MTR subways while respecting mall opening hours in HKT.
+- **Live 3D Skyscraper Shadows:** Uses solar elevation and azimuth (`suncalc`) for any Hong Kong time of day and calendar date/season (e.g., June summer solstice vs. December winter solstice) to raycast building shadows onto streets.
+- **Step-Free Accessibility Mode:** Avoids stairs (`highway=steps`) for strollers, luggage, and wheelchair users by preferring ramps, escalators, and lifts.
+- **Bilingual HK Address Search & Live Weather:** Powered by the Hong Kong Government Address Lookup Service (ALS) and Hong Kong Observatory (HKO) Open Data API.
+- **Offline-Ready PWA:** Caches visited Hong Kong tiles via Workbox so routing continues working underground in MTR concourses.
+
+## Deep-Link URL Format (For AI Assistants & Sharing)
+AI assistants can link users directly to any Hong Kong walking route using query parameters:
+`https://shadewalk-hk.vercel.app/?a={originLon},{originLat}&an={originName}&b={destLon},{destLat}&bn={destName}&p={shadePriority}&t={hktMinutes}&date={YYYY-MM-DD}&sf={0|1}`
+
+- `a` / `b`: WGS84 `longitude,latitude` inside Hong Kong (`113.80–114.48`, `22.12–22.59`)
+- `an` / `bn`: Display labels for Origin and Destination
+- `p`: Shade Priority (`0.0` = fastest, `2.0` = balanced AC/shade, `3.0` = maximum shade)
+- `t`: Hong Kong Time in minutes since midnight (`840` = 14:00 HKT)
+- `date`: Optional `YYYY-MM-DD` for seasonal sun simulation
+- `sf`: `1` to enable Step-Free (avoid stairs) mode
+
+### Example Deep Links
+- [IFC Mall to Pacific Place (Central / Admiralty)](https://shadewalk-hk.vercel.app/?a=114.15810,22.28520&an=IFC+Mall&b=114.16530,22.27750&bn=Pacific+Place&p=2.0&t=840)
+- [Quarry Bay MTR to Cityplaza (Taikoo)](https://shadewalk-hk.vercel.app/?a=114.20980,22.28790&an=Quarry+Bay+MTR&b=114.21730,22.28670&bn=Cityplaza&p=2.0&t=840)
+- [TST Star Ferry Pier to K11 Art Mall (Tsim Sha Tsui)](https://shadewalk-hk.vercel.app/?a=114.16880,22.29380&an=TST+Star+Ferry+Pier&b=114.17370,22.29770&bn=K11+Art+Mall&p=2.0&t=840)
+- [Langham Place to MOKO (Mong Kok)](https://shadewalk-hk.vercel.app/?a=114.16840,22.31810&an=Langham+Place&b=114.17250,22.32230&bn=MOKO&p=2.0&t=840)
+- [New Town Plaza to Sha Tin Park (Sha Tin)](https://shadewalk-hk.vercel.app/?a=114.18800,22.38180&an=New+Town+Plaza&b=114.19120,22.37880&bn=Sha+Tin+Park&p=2.0&t=840)
+
+## Data Sources & Attribution
+- Pedestrian network & 3D building footprints: OpenStreetMap contributors (Geofabrik Hong Kong extract)
+- Bilingual address geocoding: Hong Kong Government Address Lookup Service (ALS)
+- Live temperature & UV index: Hong Kong Observatory (HKO) Open Data API
+- Vector basemap: OpenFreeMap / OpenMapTiles

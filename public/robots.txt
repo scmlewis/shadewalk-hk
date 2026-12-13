@@ -1,0 +1,23 @@
+# ShadeWalk HK — Search Engine & AI Crawler Policy
+User-agent: *
+Allow: /
+Disallow: /api/
+
+# Explicitly welcome AI search & assistant crawlers (AIO)
+User-agent: GPTBot
+Allow: /
+
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
+Sitemap: https://shadewalk-hk.vercel.app/sitemap.xml
+# AI / LLM structured overview: https://shadewalk-hk.vercel.app/llms.txt

@@ -6,24 +6,173 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no"
     />
-    <meta name="theme-color" content="#0b0f14" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <title>ShadeWalk HK (香港遮蔭行) — Hong Kong 3D Shade &amp; AC Walking Routes</title>
     <meta
       name="description"
-      content="Hong Kong 3D shade, air-conditioned walkway, and live skyscraper shadow walking route planner."
+      content="Find the most air-conditioned, covered, and skyscraper-shaded walking routes across 100% of Hong Kong. Compare fastest vs. shaded 3D routes with live solar shadows, step-free mode, and bilingual EN / 繁體中文 search."
     />
+    <meta
+      name="keywords"
+      content="Hong Kong walking routes, shaded walking Hong Kong, air conditioned walkways HK, Central Elevated Walkway, Taikoo Place walkways, skyscraper shadow map Hong Kong, 香港遮蔭行, 香港步行路線, 冷氣通道, 有蓋天橋, 避曬路線"
+    />
+    <meta
+      name="robots"
+      content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1"
+    />
+    <meta name="author" content="ShadeWalk HK" />
+    <meta name="theme-color" content="#0b0f14" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="ShadeWalk HK" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+
+    <!-- Canonical & Bilingual Alternates -->
+    <link rel="canonical" href="https://shadewalk-hk.vercel.app/" />
+    <link rel="alternate" hreflang="en-HK" href="https://shadewalk-hk.vercel.app/" />
+    <link rel="alternate" hreflang="zh-Hant-HK" href="https://shadewalk-hk.vercel.app/" />
+    <link rel="alternate" hreflang="x-default" href="https://shadewalk-hk.vercel.app/" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+
+    <!-- Open Graph (Facebook, WhatsApp, LinkedIn, iMessage) -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="ShadeWalk HK · 香港遮蔭行" />
+    <meta property="og:url" content="https://shadewalk-hk.vercel.app/" />
+    <meta
+      property="og:title"
+      content="ShadeWalk HK (香港遮蔭行) — 3D Shade &amp; AC Walking Routes"
+    />
+    <meta
+      property="og:description"
+      content="Beat Hong Kong heat and rain. Compare fastest vs. air-conditioned mall, covered footbridge, and live 3D skyscraper-shaded walking routes across all 18 districts."
+    />
+    <meta property="og:image" content="https://shadewalk-hk.vercel.app/og-image.svg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="ShadeWalk HK 3D map showing air-conditioned and skyscraper-shaded walking routes in Hong Kong"
+    />
+    <meta property="og:locale" content="en_HK" />
+    <meta property="og:locale:alternate" content="zh_HK" />
+
+    <!-- Twitter / X Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:title"
+      content="ShadeWalk HK (香港遮蔭行) — Hong Kong 3D Shade &amp; AC Walking Routes"
+    />
+    <meta
+      name="twitter:description"
+      content="Compare fastest vs. most air-conditioned and skyscraper-shaded walking routes across 100% of Hong Kong with live 3D shadows and step-free mode."
+    />
+    <meta name="twitter:image" content="https://shadewalk-hk.vercel.app/og-image.svg" />
+
+    <!-- Structured Data (JSON-LD) for Google Rich Results & AI Overviews (AIO) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebApplication",
+            "@id": "https://shadewalk-hk.vercel.app/#app",
+            "name": "ShadeWalk HK",
+            "alternateName": "香港遮蔭行",
+            "url": "https://shadewalk-hk.vercel.app/",
+            "applicationCategory": "NavigationApplication",
+            "operatingSystem": "Web, iOS PWA, Android PWA",
+            "inLanguage": ["en-HK", "zh-Hant-HK"],
+            "isAccessibleForFree": true,
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "HKD"
+            },
+            "areaServed": {
+              "@type": "AdministrativeArea",
+              "name": "Hong Kong"
+            },
+            "description": "A zero-backend Progressive Web App that calculates and compares fastest vs. most air-conditioned, covered, and 3D skyscraper-shaded walking routes across 100% of Hong Kong.",
+            "featureList": [
+              "Territory-wide 3D pedestrian routing across all 18 districts of Hong Kong (150,791 nodes, 356,213 edges)",
+              "Live 3D skyscraper shadow raycasting using 119,114 Hong Kong building footprints and solar angles for any time and season",
+              "Air-conditioned mall, covered footbridge, and public MTR subway routing with HKT opening-hour awareness",
+              "Step-Free accessibility mode avoiding stairs via escalators, lifts, and ramps",
+              "Bilingual English and Traditional Chinese (繁體中文) interface and Hong Kong address search",
+              "Offline-capable PWA with live Hong Kong Observatory temperature and UV context"
+            ],
+            "sameAs": ["https://github.com/scmlewis/shadewalk-hk"]
+          },
+          {
+            "@type": "FAQPage",
+            "@id": "https://shadewalk-hk.vercel.app/#faq",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "How can I find shaded or air-conditioned walking routes in Hong Kong?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "ShadeWalk HK (香港遮蔭行) compares the shortest street route against the most air-conditioned and covered 3D walking route in Hong Kong, routing through indoor malls, covered footbridges, public MTR subways, and skyscraper-shaded streets."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Does ShadeWalk HK cover all of Hong Kong?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. ShadeWalk HK covers 100% of Hong Kong—including Hong Kong Island, Kowloon, the New Territories, and Lantau—via 750 static spatial tiles containing 150,791 3D pedestrian nodes and 119,114 3D building footprints."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How are skyscraper shadows calculated across the day and year?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "ShadeWalk HK computes Hong Kong's exact solar altitude and compass azimuth for any chosen HKT time and calendar date (such as June summer solstice vs. December winter solstice), then raycasts exposed street segments against real 3D building heights inside a Web Worker."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Can ShadeWalk HK avoid stairs for strollers, luggage, or wheelchairs?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. Enabling Step-Free (無障礙) mode prioritizes step-free routes using ramps, escalators, and lifts instead of stairs."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Does ShadeWalk HK work offline inside MTR stations?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. As a Progressive Web App (PWA), ShadeWalk HK caches the app shell and visited Hong Kong routing tiles on your device so route calculations continue working underground."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
+
+    <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
       rel="stylesheet"
     />
-    <title>ShadeWalk HK — 香港遮蔭行</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- Pre-mount semantic summary for search engines and AI crawlers (replaced on React mount) -->
+      <main style="font-family: sans-serif; padding: 2rem; max-width: 720px; margin: 0 auto; color: #f2f5f8; background: #0b0f14;">
+        <h1>ShadeWalk HK (香港遮蔭行) — Hong Kong 3D Shade &amp; AC Walking Routes</h1>
+        <p>
+          Compare fastest vs. most air-conditioned, covered, and 3D skyscraper-shaded walking routes across 100% of Hong Kong
+          (Hong Kong Island, Kowloon, New Territories, and Lantau — 150,791 3D pedestrian nodes and 119,114 3D buildings).
+        </p>
+        <p>
+          比較全港最快步行路線與最多冷氣商場、有蓋行人天橋及大廈陰影的避曬路線，支援實時太陽陰影模擬、無障礙（免樓梯）模式及中英文地址搜尋。
+        </p>
+      </main>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

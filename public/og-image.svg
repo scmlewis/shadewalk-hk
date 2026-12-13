@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b0f14"/>
+      <stop offset="100%" stop-color="#13222d"/>
+    </linearGradient>
+    <linearGradient id="route" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#2dd4bf"/>
+      <stop offset="55%" stop-color="#34d399"/>
+      <stop offset="100%" stop-color="#818cf8"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <!-- Subtle architectural grid -->
+  <g stroke="#2dd4bf" stroke-opacity="0.06" stroke-width="1">
+    <line x1="0" y1="126" x2="1200" y2="126"/>
+    <line x1="0" y1="252" x2="1200" y2="252"/>
+    <line x1="0" y1="378" x2="1200" y2="378"/>
+    <line x1="0" y1="504" x2="1200" y2="504"/>
+    <line x1="240" y1="0" x2="240" y2="630"/>
+    <line x1="480" y1="0" x2="480" y2="630"/>
+    <line x1="720" y1="0" x2="720" y2="630"/>
+    <line x1="960" y1="0" x2="960" y2="630"/>
+  </g>
+  <!-- Stylized HK route line -->
+  <path d="M120 470 L320 470 L380 350 L620 350 L720 230 L1040 230" fill="none" stroke="url(#route)" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M120 470 L460 510 L760 410 L1040 230" fill="none" stroke="#94a3b8" stroke-opacity="0.45" stroke-width="6" stroke-dasharray="14 14" stroke-linecap="round"/>
+  <!-- Squircle A/B pins -->
+  <rect x="98" y="448" width="44" height="44" rx="12" fill="#0d9488" stroke="#ffffff" stroke-width="4"/>
+  <text x="120" y="477" text-anchor="middle" fill="#ffffff" font-family="monospace" font-size="22" font-weight="700">A</text>
+  <rect x="1018" y="208" width="44" height="44" rx="12" fill="#be123c" stroke="#ffffff" stroke-width="4"/>
+  <text x="1040" y="237" text-anchor="middle" fill="#ffffff" font-family="monospace" font-size="22" font-weight="700">B</text>
+  <!-- Title & Tagline -->
+  <text x="84" y="135" fill="#2dd4bf" font-family="sans-serif" font-size="24" font-weight="700" letter-spacing="2">HONG KONG 3D SHADE NAVIGATION</text>
+  <text x="84" y="210" fill="#f2f5f8" font-family="sans-serif" font-size="64" font-weight="800">ShadeWalk HK · 香港遮蔭行</text>
+  <text x="84" y="268" fill="#94a3b8" font-family="sans-serif" font-size="28" font-weight="500">Air-conditioned malls, covered footbridges &amp; live 3D skyscraper shadows</text>
+  <!-- Stats pills -->
+  <g transform="translate(84, 530)">
+    <rect width="230" height="48" rx="12" fill="#1e293b" stroke="#334155"/>
+    <text x="115" y="31" text-anchor="middle" fill="#f2f5f8" font-family="monospace" font-size="18" font-weight="600">100% Hong Kong</text>
+    <rect x="248" width="260" height="48" rx="12" fill="#1e293b" stroke="#334155"/>
+    <text x="378" y="31" text-anchor="middle" fill="#2dd4bf" font-family="monospace" font-size="18" font-weight="600">119,114 3D Buildings</text>
+    <rect x="526" width="250" height="48" rx="12" fill="#1e293b" stroke="#334155"/>
+    <text x="651" y="31" text-anchor="middle" fill="#34d399" font-family="monospace" font-size="18" font-weight="600">EN / 繁體中文 · PWA</text>
+  </g>
+</svg>
