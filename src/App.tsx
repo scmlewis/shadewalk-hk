@@ -1237,21 +1237,55 @@ export function App() {
                     >
                       <div className="compare-top">
                         <span className="compare-title">{t.shadedRoute}</span>
-                        <span className="compare-dist">{shaded.distanceM} m</span>
+                        <span className="compare-dist mono">
+                          {shaded.distanceM} m
+                        </span>
                       </div>
                       <div className="compare-metric">
-                        <strong>
-                          {shaded.durationMin} {t.minUnit}
+                        <strong className="mono">
+                          {shaded.durationMin}{' '}
+                          <span className="unit-sm">{t.minUnit}</span>
                         </strong>
-                        <span className="compare-sub">
-                          {t.acRoof} {shaded.cover.shelteredPct}% · {t.bldgShade}{' '}
-                          {Math.max(
-                            0,
-                            shaded.cover.totalShadePct -
-                              shaded.cover.shelteredPct,
-                          )}
-                          %
+                        <span className="compare-sub mono">
+                          {shaded.cover.totalShadePct}%
                         </span>
+                      </div>
+                      <div
+                        className="shade-bar"
+                        aria-hidden="true"
+                        title={`${t.acRoof} ${shaded.cover.shelteredPct}% · ${t.bldgShade} ${Math.max(0, shaded.cover.totalShadePct - shaded.cover.shelteredPct)}%`}
+                      >
+                        <span
+                          className="sb-seg sb-indoor"
+                          style={{ width: `${shaded.cover.indoorPct}%` }}
+                        />
+                        <span
+                          className="sb-seg sb-covered"
+                          style={{
+                            width: `${Math.max(0, shaded.cover.shelteredPct - shaded.cover.indoorPct)}%`,
+                          }}
+                        />
+                        <span
+                          className="sb-seg sb-shade"
+                          style={{
+                            width: `${Math.max(0, shaded.cover.totalShadePct - shaded.cover.shelteredPct)}%`,
+                          }}
+                        />
+                        <span
+                          className="sb-seg sb-sun"
+                          style={{
+                            width: `${Math.max(0, 100 - shaded.cover.totalShadePct)}%`,
+                          }}
+                        />
+                      </div>
+                      <div className="compare-meta">
+                        {t.acRoof} {shaded.cover.shelteredPct}% · {t.bldgShade}{' '}
+                        {Math.max(
+                          0,
+                          shaded.cover.totalShadePct -
+                            shaded.cover.shelteredPct,
+                        )}
+                        %
                       </div>
                     </button>
 
@@ -1262,24 +1296,52 @@ export function App() {
                     >
                       <div className="compare-top">
                         <span className="compare-title">{t.fastestRoute}</span>
-                        <span className="compare-dist">
+                        <span className="compare-dist mono">
                           {baseline.distanceM} m
                         </span>
                       </div>
                       <div className="compare-metric">
-                        <strong>
-                          {baseline.durationMin} {t.minUnit}
+                        <strong className="mono">
+                          {baseline.durationMin}{' '}
+                          <span className="unit-sm">{t.minUnit}</span>
                         </strong>
-                        <span className="compare-sub">
-                          {t.acRoof} {baseline.cover.shelteredPct}% ·{' '}
-                          {t.bldgShade}{' '}
-                          {Math.max(
-                            0,
-                            baseline.cover.totalShadePct -
-                              baseline.cover.shelteredPct,
-                          )}
-                          %
+                        <span className="compare-sub mono">
+                          {baseline.cover.totalShadePct}%
                         </span>
+                      </div>
+                      <div className="shade-bar" aria-hidden="true">
+                        <span
+                          className="sb-seg sb-indoor"
+                          style={{ width: `${baseline.cover.indoorPct}%` }}
+                        />
+                        <span
+                          className="sb-seg sb-covered"
+                          style={{
+                            width: `${Math.max(0, baseline.cover.shelteredPct - baseline.cover.indoorPct)}%`,
+                          }}
+                        />
+                        <span
+                          className="sb-seg sb-shade"
+                          style={{
+                            width: `${Math.max(0, baseline.cover.totalShadePct - baseline.cover.shelteredPct)}%`,
+                          }}
+                        />
+                        <span
+                          className="sb-seg sb-sun"
+                          style={{
+                            width: `${Math.max(0, 100 - baseline.cover.totalShadePct)}%`,
+                          }}
+                        />
+                      </div>
+                      <div className="compare-meta">
+                        {t.acRoof} {baseline.cover.shelteredPct}% ·{' '}
+                        {t.bldgShade}{' '}
+                        {Math.max(
+                          0,
+                          baseline.cover.totalShadePct -
+                            baseline.cover.shelteredPct,
+                        )}
+                        %
                       </div>
                     </button>
                   </div>
@@ -1352,7 +1414,13 @@ export function App() {
                 </>
               )
             ) : routingPending ? (
-              <div className="tradeoff-headline muted">{t.stitchingTiles}</div>
+              <div className="skeleton-panel" aria-busy="true">
+                <div className="skel-line skel-sm" />
+                <div className="compare-grid">
+                  <div className="skel-card" />
+                  <div className="skel-card" />
+                </div>
+              </div>
             ) : (
               <div className="tradeoff-headline muted">{t.noWalkablePath}</div>
             )}
