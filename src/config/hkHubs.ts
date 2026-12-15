@@ -1,5 +1,5 @@
 import type { Locale } from '../i18n/translations';
-import type { PlaceSuggestion } from '../services/hkApis';
+import type { PlaceSuggestion, PoiCategory } from '../services/hkApis';
 
 export const HK_BOUNDS: [number, number, number, number] = [
   113.8, 22.12, 114.48, 22.59,
@@ -10,6 +10,7 @@ export type HkRegion = 'all' | 'hki' | 'kln' | 'nt';
 export interface BilingualLandmark {
   id: string;
   region: Exclude<HkRegion, 'all'>;
+  category: PoiCategory;
   nameEn: string;
   nameZh: string;
   areaEn: string;
@@ -23,6 +24,7 @@ export const HK_DIRECTORY: BilingualLandmark[] = [
   {
     id: 'hk-ifc',
     region: 'hki',
+    category: 'mall',
     nameEn: 'IFC Mall',
     nameZh: '國際金融中心商場',
     areaEn: 'Central · Hong Kong Station',
@@ -33,6 +35,7 @@ export const HK_DIRECTORY: BilingualLandmark[] = [
   {
     id: 'hk-pp',
     region: 'hki',
+    category: 'mall',
     nameEn: 'Pacific Place',
     nameZh: '太古廣場',
     areaEn: 'Admiralty',
@@ -43,6 +46,7 @@ export const HK_DIRECTORY: BilingualLandmark[] = [
   {
     id: 'hk-landmark',
     region: 'hki',
+    category: 'mall',
     nameEn: 'The Landmark',
     nameZh: '置地廣場',
     areaEn: 'Central',
@@ -53,6 +57,7 @@ export const HK_DIRECTORY: BilingualLandmark[] = [
   {
     id: 'hk-wc-mtr',
     region: 'hki',
+    category: 'mtr',
     nameEn: 'Wan Chai MTR (Exit A4)',
     nameZh: '灣仔站 A4 出口',
     areaEn: 'Wan Chai Footbridge',
@@ -63,6 +68,7 @@ export const HK_DIRECTORY: BilingualLandmark[] = [
   {
     id: 'hk-times-sq',
     region: 'hki',
+    category: 'mall',
     nameEn: 'Times Square',
     nameZh: '時代廣場',
     areaEn: 'Causeway Bay',
@@ -73,6 +79,7 @@ export const HK_DIRECTORY: BilingualLandmark[] = [
   {
     id: 'hk-hysan',
     region: 'hki',
+    category: 'mall',
     nameEn: 'Hysan Place',
     nameZh: '希慎廣場',
     areaEn: 'Causeway Bay',
@@ -83,6 +90,7 @@ export const HK_DIRECTORY: BilingualLandmark[] = [
   {
     id: 'hk-qb-mtr',
     region: 'hki',
+    category: 'mtr',
     nameEn: 'Quarry Bay MTR (Exit A)',
     nameZh: '鰂魚涌站 A 出口',
     areaEn: 'Quarry Bay · Taikoo Place',
@@ -93,6 +101,7 @@ export const HK_DIRECTORY: BilingualLandmark[] = [
   {
     id: 'hk-cityplaza',
     region: 'hki',
+    category: 'mall',
     nameEn: 'Cityplaza',
     nameZh: '太古城中心',
     areaEn: 'Taikoo Shing',
@@ -105,6 +114,7 @@ export const HK_DIRECTORY: BilingualLandmark[] = [
   {
     id: 'hk-tst-sf',
     region: 'kln',
+    category: 'pier',
     nameEn: 'TST Star Ferry Pier',
     nameZh: '尖沙咀天星碼頭',
     areaEn: 'Tsim Sha Tsui',
@@ -115,6 +125,7 @@ export const HK_DIRECTORY: BilingualLandmark[] = [
   {
     id: 'hk-harbour-city',
     region: 'kln',
+    category: 'mall',
     nameEn: 'Harbour City',
     nameZh: '海港城',
     areaEn: 'Canton Rd · TST',
@@ -125,6 +136,7 @@ export const HK_DIRECTORY: BilingualLandmark[] = [
   {
     id: 'hk-k11-musea',
     region: 'kln',
+    category: 'mall',
     nameEn: 'K11 MUSEA',
     nameZh: 'K11 MUSEA',
     areaEn: 'Victoria Dockside · TST',
@@ -135,6 +147,7 @@ export const HK_DIRECTORY: BilingualLandmark[] = [
   {
     id: 'hk-k11',
     region: 'kln',
+    category: 'mall',
     nameEn: 'K11 Art Mall',
     nameZh: 'K11 購物藝術館',
     areaEn: 'Tsim Sha Tsui',
@@ -145,6 +158,7 @@ export const HK_DIRECTORY: BilingualLandmark[] = [
   {
     id: 'hk-langham',
     region: 'kln',
+    category: 'mall',
     nameEn: 'Langham Place',
     nameZh: '朗豪坊',
     areaEn: 'Mong Kok',
@@ -155,6 +169,7 @@ export const HK_DIRECTORY: BilingualLandmark[] = [
   {
     id: 'hk-moko',
     region: 'kln',
+    category: 'mall',
     nameEn: 'MOKO (Mong Kok East)',
     nameZh: '新世紀廣場 MOKO',
     areaEn: 'Mong Kok East MTR',
@@ -165,6 +180,7 @@ export const HK_DIRECTORY: BilingualLandmark[] = [
   {
     id: 'hk-apm',
     region: 'kln',
+    category: 'mall',
     nameEn: 'apm (Kwun Tong MTR)',
     nameZh: 'apm 創紀之城五期',
     areaEn: 'Kwun Tong',
@@ -177,6 +193,7 @@ export const HK_DIRECTORY: BilingualLandmark[] = [
   {
     id: 'hk-ntp',
     region: 'nt',
+    category: 'mall',
     nameEn: 'New Town Plaza',
     nameZh: '新城市廣場',
     areaEn: 'Sha Tin MTR',
@@ -187,6 +204,7 @@ export const HK_DIRECTORY: BilingualLandmark[] = [
   {
     id: 'hk-shatin-park',
     region: 'nt',
+    category: 'park',
     nameEn: 'Sha Tin Park',
     nameZh: '沙田公園',
     areaEn: 'Shing Mun River',
@@ -197,6 +215,7 @@ export const HK_DIRECTORY: BilingualLandmark[] = [
   {
     id: 'hk-tsuen-wan',
     region: 'nt',
+    category: 'mall',
     nameEn: 'Tsuen Wan Plaza',
     nameZh: '荃灣廣場',
     areaEn: 'Tsuen Wan West',
@@ -207,6 +226,7 @@ export const HK_DIRECTORY: BilingualLandmark[] = [
   {
     id: 'hk-yoho',
     region: 'nt',
+    category: 'mall',
     nameEn: 'YOHO MALL',
     nameZh: '形點 YOHO MALL',
     areaEn: 'Yuen Long MTR',
@@ -217,6 +237,7 @@ export const HK_DIRECTORY: BilingualLandmark[] = [
   {
     id: 'hk-citygate',
     region: 'nt',
+    category: 'mall',
     nameEn: 'Citygate Outlets',
     nameZh: '東薈城名店倉',
     areaEn: 'Tung Chung MTR',
@@ -241,6 +262,7 @@ export function directoryToSuggestions(
       lon: item.lon,
       lat: item.lat,
       source: 'local',
+      category: item.category,
     }),
   );
 }

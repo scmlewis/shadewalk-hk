@@ -58,6 +58,17 @@ export default defineConfig({
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         runtimeCaching: [
           {
+            urlPattern: /\/data\/hk-pois\.json$/,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'hk-shadewalk-pois-v1',
+              expiration: {
+                maxEntries: 2,
+                maxAgeSeconds: 30 * 24 * 60 * 60,
+              },
+            },
+          },
+          {
             urlPattern: /\/data\/tiles\/.*\.json$/,
             handler: 'CacheFirst',
             options: {

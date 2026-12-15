@@ -14,6 +14,7 @@ import {
   EyeOff,
   Flame,
   History,
+  Landmark,
   Layers,
   LocateFixed,
   MapPin,
@@ -23,10 +24,14 @@ import {
   Play,
   Search,
   Share2,
+  Ship,
+  ShoppingBag,
   SlidersHorizontal,
   Square,
   Sun,
   Thermometer,
+  TrainFront,
+  Trees,
   WifiOff,
   X,
 } from 'lucide-react';
@@ -64,7 +69,13 @@ import {
   searchHkPlaces,
   type HkoWeather,
   type PlaceSuggestion,
+  type PoiCategory,
 } from './services/hkApis';
+import {
+  loadHkPoiIndex,
+  mergePlaceResults,
+  type HkPoiIndex,
+} from './services/poiSearch';
 import type { BuildingDataset } from './types/buildings';
 import type { CoverType } from './types/graph';
 import type { TileManifest } from './types/tiles';
@@ -236,9 +247,27 @@ function readUrlInit() {
   };
 }
 
+function CategoryIcon({ category }: { category?: PoiCategory }) {
+  switch (category) {
+    case 'mtr':
+      return <TrainFront className="icon-xs cat-icon cat-mtr" />;
+    case 'mall':
+      return <ShoppingBag className="icon-xs cat-icon cat-mall" />;
+    case 'park':
+      return <Trees className="icon-xs cat-icon cat-park" />;
+    case 'pier':
+      return <Ship className="icon-xs cat-icon cat-pier" />;
+    case 'civic':
+      return <Landmark className="icon-xs cat-icon cat-civic" />;
+    default:
+      return <Building2 className="icon-xs cat-icon cat-building" />;
+  }
+}
+
 export function App() {
   const urlInit = useMemo(() => readUrlInit(), []);
   const workerRef = useRef<RoutingWorkerClient | null>(null);
+  const poiIndexRef = useRef<HkPoiIndex | null>(null);
   const [workerReady, setWorkerReady] = useState(false);
 
   const [theme, setTheme] = useState<ThemeMode>(getInitialTheme);
@@ -421,6 +450,11 @@ export function App() {
       if (active && w) setWeather(w);
     });
 
+    // Preload 20,468-entry bilingual HK POI & MTR Exit index in background
+    loadHkPoiIndex().then((idx) => {
+      if (active && idx) poiIndexRef.current = idx;
+    });
+
     return () => {
       active = false;
       client.dispose();
@@ -491,26 +525,52 @@ export function App() {
     solar.azimuthDeg,
   ]);
 
-  // Debounced territory-wide bilingual search + categorized directory
+  // Instant 0ms local HK POI/MTR search + debounced live HK Gov ALS fusion
   useEffect(() => {
     if (!tripEditorOpen) return;
-    const localList = directoryToSuggestions(
+    const refPoint = activeField === 'destination' ? origin : destination;
+    const curatedList = directoryToSuggestions(
       locale,
       searchText.trim() ? 'all' : dirRegion,
     );
 
-    if (!searchText.trim()) {
-      setSuggestions(localList);
+    const trimmed = searchText.trim();
+    if (!trimmed) {
+      setSuggestions(mergePlaceResults(curatedList, [], refPoint, 20));
       setSearching(false);
       return;
     }
 
+    // 1. Instant 0ms local matches (curated directory + 20k HK POIs/MTR exits)
+    const qLower = trimmed.toLowerCase();
+    const curatedMatches = curatedList.filter(
+      (p) =>
+        p.name.toLowerCase().includes(qLower) ||
+        p.sublabel.toLowerCase().includes(qLower),
+    );
+    const poiMatches =
+      poiIndexRef.current?.search(trimmed, locale, refPoint, 10) ?? [];
+    const instantResults = mergePlaceResults(
+      curatedMatches,
+      poiMatches,
+      refPoint,
+      10,
+    );
+    setSuggestions(instantResults);
+
+    // 2. Augment with live HK Gov ALS formal addresses (debounced 180ms)
+    if (trimmed.length < 2) {
+      setSearching(false);
+      return;
+    }
     const ctrl = new AbortController();
     const timer = window.setTimeout(() => {
       setSearching(true);
-      searchHkPlaces(searchText, HK_BOUNDS, localList, locale, ctrl.signal)
-        .then((list) => {
-          setSuggestions(list);
+      searchHkPlaces(trimmed, HK_BOUNDS, [], locale, ctrl.signal)
+        .then((alsList) => {
+          setSuggestions(
+            mergePlaceResults(instantResults, alsList, refPoint, 10),
+          );
           setSearching(false);
         })
         .catch(() => setSearching(false));
@@ -520,7 +580,7 @@ export function App() {
       window.clearTimeout(timer);
       ctrl.abort();
     };
-  }, [searchText, tripEditorOpen, locale, dirRegion]);
+  }, [searchText, tripEditorOpen, locale, dirRegion, activeField, origin, destination]);
 
   const openTripEditor = (field: ActiveField) => {
     setPickMode('none');
@@ -567,7 +627,9 @@ export function App() {
   };
 
   const handleMapPick = (lon: number, lat: number) => {
-    const label = t.pinnedAt(lat, lon);
+    const label =
+      poiIndexRef.current?.describeCoordinate(lon, lat, locale) ??
+      t.pinnedAt(lat, lon);
     if (pickMode === 'origin') {
       setOrigin({ lon, lat, displayName: label });
     } else if (pickMode === 'destination') {
@@ -916,11 +978,6 @@ export function App() {
             )}
 
             <div className="suggestion-list">
-              {searching && (
-                <div className="suggestion-empty">
-                  <Search className="icon-xs" /> {t.searchingAddresses}
-                </div>
-              )}
               {!searching && suggestions.length === 0 && (
                 <div className="suggestion-empty">{t.noSearchResults}</div>
               )}
@@ -931,10 +988,25 @@ export function App() {
                   className="suggestion-item"
                   onClick={() => handleSelectPlace(place)}
                 >
-                  <div className="suggestion-name">{place.name}</div>
-                  <div className="suggestion-sub">{place.sublabel}</div>
+                  <span className="suggestion-icon-wrap">
+                    <CategoryIcon category={place.category} />
+                  </span>
+                  <span className="suggestion-text">
+                    <span className="suggestion-name">{place.name}</span>
+                    <span className="suggestion-sub">{place.sublabel}</span>
+                  </span>
+                  {place.distanceM !== undefined && (
+                    <span className="suggestion-dist mono">
+                      {t.formatDistance(place.distanceM)}
+                    </span>
+                  )}
                 </button>
               ))}
+              {searching && (
+                <div className="suggestion-footer-loading">
+                  <Search className="icon-xs" /> {t.searchingAddresses}
+                </div>
+              )}
             </div>
           </div>
         )}

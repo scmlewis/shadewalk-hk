@@ -1085,10 +1085,13 @@ input[type='range']::-webkit-slider-thumb:hover {
 .suggestion-item {
   border: 1px solid transparent;
   background: var(--surface-muted);
-  padding: 8px 10px;
+  padding: 7px 10px;
   border-radius: 10px;
   text-align: left;
   cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 9px;
 }
 
 .suggestion-item:hover {
@@ -1096,16 +1099,81 @@ input[type='range']::-webkit-slider-thumb:hover {
   border-color: var(--border-shaded);
 }
 
+.suggestion-icon-wrap {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--surface-chip);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.cat-mtr {
+  color: #be123c;
+}
+
+.cat-mall {
+  color: var(--c-indoor);
+}
+
+.cat-park {
+  color: var(--c-covered);
+}
+
+.cat-pier {
+  color: #0284c7;
+}
+
+.cat-civic {
+  color: var(--c-shade);
+}
+
+.cat-building {
+  color: var(--text-muted);
+}
+
+.suggestion-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 .suggestion-name {
   font-size: 12.5px;
   font-weight: 600;
   color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .suggestion-sub {
   font-size: 11px;
   color: var(--text-muted);
   margin-top: 1px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.suggestion-dist {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.suggestion-footer-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px;
+  font-size: 11px;
+  color: var(--text-muted);
 }
 
 .suggestion-empty {

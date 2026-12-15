@@ -1,12 +1,23 @@
 import type { Locale } from '../i18n/translations';
 
+export type PoiCategory =
+  | 'mtr'
+  | 'mall'
+  | 'park'
+  | 'pier'
+  | 'civic'
+  | 'building'
+  | 'address';
+
 export interface PlaceSuggestion {
   id: string;
   name: string;
   sublabel: string;
   lon: number;
   lat: number;
-  source: 'local' | 'als';
+  source: 'local' | 'poi' | 'als';
+  category?: PoiCategory;
+  distanceM?: number;
 }
 
 export interface HkoWeather {
@@ -195,6 +206,7 @@ export async function searchHkPlaces(
         lon,
         lat,
         source: 'als',
+        category: 'address',
       });
     }
 

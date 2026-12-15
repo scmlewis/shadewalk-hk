@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "etl": "node etl/build-graph.mjs",
-    "etl:hk": "node etl/build-hk-tiles.mjs"
+    "etl:hk": "node etl/build-hk-tiles.mjs",
+    "etl:pois": "node etl/build-hk-pois.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.511.0",
