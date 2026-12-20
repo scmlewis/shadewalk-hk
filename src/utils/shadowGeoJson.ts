@@ -52,11 +52,8 @@ export function renderUnifiedShadowCanvas(
   if (!dataset || altitudeDeg <= 2) return;
 
   const [minLon, minLat, maxLon, maxLat] = bbox;
-  const lonSpan = maxLon - minLon;
-  const latSpan = maxLat - minLat;
-
-  const toX = (lon: number) => ((lon - minLon) / lonSpan) * w;
-  const toY = (lat: number) => ((maxLat - lat) / latSpan) * h;
+  const scaleX = w / (maxLon - minLon);
+  const scaleY = h / (maxLat - minLat);
 
   const altRad = (altitudeDeg * Math.PI) / 180;
   const azRad = (azimuthDeg * Math.PI) / 180;
@@ -65,40 +62,61 @@ export function renderUnifiedShadowCanvas(
   // Shadow direction is opposite the sun vector
   const dirX = -Math.sin(azRad);
   const dirY = -Math.cos(azRad);
+  const lonFactor = dirX / M_PER_DEG_LON;
+  const latFactor = dirY / M_PER_DEG_LAT;
 
   const drawShadowUnion = (fillStyle: string) => {
     ctx.fillStyle = fillStyle;
+    ctx.beginPath();
+    let subpaths = 0;
+
     for (let bIdx = 0; bIdx < dataset.buildings.length; bIdx++) {
       const [heightM, ring] = dataset.buildings[bIdx];
-      if (heightM < 6 || ring.length < 4) continue;
+      const len = ring.length;
+      if (heightM < 6 || len < 4) continue;
 
       const shadowLenM = Math.min(160, heightM / tanAlt);
-      const dLon = (dirX * shadowLenM) / M_PER_DEG_LON;
-      const dLat = (dirY * shadowLenM) / M_PER_DEG_LAT;
+      const dPxX = shadowLenM * lonFactor * scaleX;
+      const dPxY = -(shadowLenM * latFactor * scaleY);
 
       // Shifted roof polygon
-      ctx.beginPath();
-      for (let i = 0; i < ring.length; i++) {
-        const x = toX(ring[i][0] + dLon);
-        const y = toY(ring[i][1] + dLat);
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
+      const x0 = (ring[0][0] - minLon) * scaleX;
+      const y0 = (maxLat - ring[0][1]) * scaleY;
+      ctx.moveTo(x0 + dPxX, y0 + dPxY);
+      for (let i = 1; i < len; i++) {
+        const x = (ring[i][0] - minLon) * scaleX + dPxX;
+        const y = (maxLat - ring[i][1]) * scaleY + dPxY;
+        ctx.lineTo(x, y);
       }
       ctx.closePath();
-      ctx.fill();
+      subpaths++;
 
-      // Extruded wall shadow quads (opaque union -> zero overlap streaks)
-      for (let i = 0; i < ring.length - 1; i++) {
-        const p1 = ring[i];
-        const p2 = ring[i + 1];
-        ctx.beginPath();
-        ctx.moveTo(toX(p1[0]), toY(p1[1]));
-        ctx.lineTo(toX(p2[0]), toY(p2[1]));
-        ctx.lineTo(toX(p2[0] + dLon), toY(p2[1] + dLat));
-        ctx.lineTo(toX(p1[0] + dLon), toY(p1[1] + dLat));
+      // Extruded wall shadow quads batched into the same path
+      let px1 = x0;
+      let py1 = y0;
+      for (let i = 1; i < len; i++) {
+        const px2 = (ring[i][0] - minLon) * scaleX;
+        const py2 = (maxLat - ring[i][1]) * scaleY;
+        ctx.moveTo(px1, py1);
+        ctx.lineTo(px2, py2);
+        ctx.lineTo(px2 + dPxX, py2 + dPxY);
+        ctx.lineTo(px1 + dPxX, py1 + dPxY);
         ctx.closePath();
-        ctx.fill();
+        px1 = px2;
+        py1 = py2;
+        subpaths++;
       }
+
+      // Flush in medium batches to keep Skia/Direct2D path memory bounded
+      if (subpaths >= 600) {
+        ctx.fill();
+        ctx.beginPath();
+        subpaths = 0;
+      }
+    }
+
+    if (subpaths > 0) {
+      ctx.fill();
     }
   };
 

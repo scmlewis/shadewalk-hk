@@ -1,6 +1,20 @@
 import type { Locale } from '../i18n/translations';
-import { haversineMeters } from '../routing/engine';
 import type { PlaceSuggestion, PoiCategory } from './hkApis';
+
+// Fast equirectangular distance in meters (accurate to <0.1% across Hong Kong)
+const M_PER_DEG_LAT = 110_740;
+const M_PER_DEG_LON = 111_320 * Math.cos((22.3 * Math.PI) / 180);
+
+function fastHkDistanceM(
+  lon1: number,
+  lat1: number,
+  lon2: number,
+  lat2: number,
+): number {
+  const dx = (lon2 - lon1) * M_PER_DEG_LON;
+  const dy = (lat2 - lat1) * M_PER_DEG_LAT;
+  return Math.sqrt(dx * dx + dy * dy);
+}
 
 type PoiTuple = [
   catIdx: number,
@@ -107,7 +121,10 @@ export class HkPoiIndex {
 
     const qCompact = normalizeCompact(q);
     if (!qCompact) return [];
-    const tokens = q.split(/\s+/).filter(Boolean);
+    const tokens = q
+      .split(/\s+/)
+      .map((t) => normalizeCompact(t))
+      .filter(Boolean);
     const isZh = locale === 'zh-HK';
 
     const scored: Array<{ poi: IndexedPoi; score: number; distM?: number }> = [];
@@ -129,8 +146,7 @@ export class HkPoiIndex {
       } else if (tokens.length > 1) {
         let matched = 0;
         for (let t = 0; t < tokens.length; t++) {
-          const tok = normalizeCompact(tokens[t]);
-          if (tok && p.compact.includes(tok)) matched++;
+          if (p.compact.includes(tokens[t])) matched++;
         }
         if (matched === tokens.length) {
           score = 45;
@@ -143,7 +159,7 @@ export class HkPoiIndex {
 
       let distM: number | undefined;
       if (refPoint) {
-        distM = haversineMeters(refPoint.lon, refPoint.lat, p.lon, p.lat);
+        distM = fastHkDistanceM(refPoint.lon, refPoint.lat, p.lon, p.lat);
         if (distM <= 800) score += 18;
         else if (distM <= 2500) score += 10;
         else if (distM <= 6000) score += 4;
@@ -203,7 +219,7 @@ export class HkPoiIndex {
       if (Math.abs(p.lon - lon) > 0.003 || Math.abs(p.lat - lat) > 0.0028) {
         continue;
       }
-      const d = haversineMeters(lon, lat, p.lon, p.lat);
+      const d = fastHkDistanceM(lon, lat, p.lon, p.lat);
       if (d > maxRadiusM) continue;
 
       // Slightly prefer MTR exits, malls & parks over generic building blocks
@@ -248,7 +264,7 @@ export function mergePlaceResults(
 
     // Skip near-duplicate coordinate + overlapping name
     const duplicateNear = out.some((existing) => {
-      const d = haversineMeters(existing.lon, existing.lat, item.lon, item.lat);
+      const d = fastHkDistanceM(existing.lon, existing.lat, item.lon, item.lat);
       if (d > 55) return false;
       const exNorm = normalizeCompact(existing.name);
       return exNorm.includes(norm) || norm.includes(exNorm);
@@ -259,7 +275,7 @@ export function mergePlaceResults(
     const distM =
       item.distanceM ??
       (refPoint
-        ? Math.round(haversineMeters(refPoint.lon, refPoint.lat, item.lon, item.lat))
+        ? Math.round(fastHkDistanceM(refPoint.lon, refPoint.lat, item.lon, item.lat))
         : undefined);
     out.push({ ...item, distanceM: distM });
   };

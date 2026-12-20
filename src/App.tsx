@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Accessibility,
   ArrowRight,
@@ -77,7 +77,7 @@ import {
   type HkPoiIndex,
 } from './services/poiSearch';
 import type { BuildingDataset } from './types/buildings';
-import type { CoverType } from './types/graph';
+import type { CoverType, RoutingGraph } from './types/graph';
 import type { TileManifest } from './types/tiles';
 import {
   parseRoutingGraph,
@@ -417,8 +417,20 @@ export function App() {
 
   const midLat = (origin.lat + destination.lat) * 0.5;
   const midLon = (origin.lon + destination.lon) * 0.5;
-  const solar = getSolarContext(timeMinutesHKT, dateStr, midLat, midLon);
+  const mapCenter = useMemo<[number, number]>(
+    () => [midLon, midLat],
+    [midLon, midLat],
+  );
+  const solar = useMemo(
+    () => getSolarContext(timeMinutesHKT, dateStr, midLat, midLon),
+    [timeMinutesHKT, dateStr, midLat, midLon],
+  );
   const envMultiplier = computeEnvMultiplier(solar, weather, heatBoost);
+  const rawGraphRef = useRef<RoutingGraph | null>(null);
+  const prevRouteDepsRef = useRef({
+    shadePriority,
+    timeMinutesHKT,
+  });
 
   // Initialize Web Worker + load HK territory tile manifest + HKO weather
   useEffect(() => {
@@ -450,17 +462,50 @@ export function App() {
       if (active && w) setWeather(w);
     });
 
-    // Preload 20,468-entry bilingual HK POI & MTR Exit index in background
-    loadHkPoiIndex().then((idx) => {
-      if (active && idx) poiIndexRef.current = idx;
-    });
+    // Defer 20k POI index preload to browser idle time so initial map + route load gets full bandwidth
+    let idleId: number | null = null;
+    let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
+    const preloadPois = () => {
+      loadHkPoiIndex().then((idx) => {
+        if (active && idx) poiIndexRef.current = idx;
+      });
+    };
+    const rIC = (
+      window as unknown as {
+        requestIdleCallback?: (
+          cb: () => void,
+          opts?: { timeout: number },
+        ) => number;
+        cancelIdleCallback?: (id: number) => void;
+      }
+    ).requestIdleCallback;
+    const cIC = (
+      window as unknown as { cancelIdleCallback?: (id: number) => void }
+    ).cancelIdleCallback;
+
+    if (typeof rIC === 'function') {
+      idleId = rIC(preloadPois, { timeout: 1500 });
+    } else {
+      fallbackTimer = setTimeout(preloadPois, 900);
+    }
 
     return () => {
       active = false;
+      if (idleId !== null && typeof cIC === 'function') {
+        cIC(idleId);
+      }
+      if (fallbackTimer !== null) clearTimeout(fallbackTimer);
       client.dispose();
       workerRef.current = null;
     };
   }, []);
+
+  // Lazily parse raw stitched graph only when the user enables the walkway network overlay
+  useEffect(() => {
+    if (showNetwork && rawGraphRef.current && !graph) {
+      setGraph(parseRoutingGraph(rawGraphRef.current));
+    }
+  }, [showNetwork, graph]);
 
   // Solar time-lapse playback
   useEffect(() => {
@@ -479,39 +524,56 @@ export function App() {
     const client = workerRef.current;
     if (!workerReady || !client) return;
 
+    // Coalesce rapid slider drags (shade priority / time scrubber) with a 35ms debounce;
+    // keep origin/destination/filter changes immediate (0ms).
+    const prev = prevRouteDepsRef.current;
+    const isSliderTick =
+      prev.shadePriority !== shadePriority ||
+      prev.timeMinutesHKT !== timeMinutesHKT;
+    prevRouteDepsRef.current = { shadePriority, timeMinutesHKT };
+
     let cancelled = false;
-    setRoutingPending(true);
-    client
-      .computeTiledDualRoutes({
-        origin: { lon: origin.lon, lat: origin.lat },
-        destination: { lon: destination.lon, lat: destination.lat },
-        shadePriority,
-        timeMinutesHKT,
-        envMultiplier,
-        avoidStairs,
-        solar: {
-          altitudeDeg: solar.altitudeDeg,
-          azimuthDeg: solar.azimuthDeg,
-        },
-      })
-      .then(({ result, meta }) => {
-        if (cancelled) return;
-        setRoutingPending(false);
-        setError(null);
-        setRoutes(result);
-        setStitchedBbox(meta.stitchedBbox);
-        if (meta.buildings) setBuildings(meta.buildings);
-        if (meta.graph) setGraph(parseRoutingGraph(meta.graph));
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) {
+    const run = () => {
+      setRoutingPending(true);
+      client
+        .computeTiledDualRoutes({
+          origin: { lon: origin.lon, lat: origin.lat },
+          destination: { lon: destination.lon, lat: destination.lat },
+          shadePriority,
+          timeMinutesHKT,
+          envMultiplier,
+          avoidStairs,
+          solar: {
+            altitudeDeg: solar.altitudeDeg,
+            azimuthDeg: solar.azimuthDeg,
+          },
+        })
+        .then(({ result, meta }) => {
+          if (cancelled) return;
           setRoutingPending(false);
-          setError(err instanceof Error ? err.message : 'Routing failed');
-        }
-      });
+          setError(null);
+          setRoutes(result);
+          setStitchedBbox(meta.stitchedBbox);
+          if (meta.buildings) setBuildings(meta.buildings);
+          if (meta.graph) {
+            rawGraphRef.current = meta.graph;
+            setGraph(showNetwork ? parseRoutingGraph(meta.graph) : null);
+          }
+        })
+        .catch((err: unknown) => {
+          if (!cancelled) {
+            setRoutingPending(false);
+            setError(err instanceof Error ? err.message : 'Routing failed');
+          }
+        });
+    };
+
+    const timer = isSliderTick ? window.setTimeout(run, 35) : 0;
+    if (!isSliderTick) run();
 
     return () => {
       cancelled = true;
+      if (timer) window.clearTimeout(timer);
     };
   }, [
     workerReady,
@@ -583,6 +645,11 @@ export function App() {
   }, [searchText, tripEditorOpen, locale, dirRegion, activeField, origin, destination]);
 
   const openTripEditor = (field: ActiveField) => {
+    if (!poiIndexRef.current) {
+      loadHkPoiIndex().then((idx) => {
+        if (idx) poiIndexRef.current = idx;
+      });
+    }
     setPickMode('none');
     setControlsOpen(false);
     setGpsStatusMsg(null);
@@ -626,17 +693,20 @@ export function App() {
     setDestination(origin);
   };
 
-  const handleMapPick = (lon: number, lat: number) => {
-    const label =
-      poiIndexRef.current?.describeCoordinate(lon, lat, locale) ??
-      t.pinnedAt(lat, lon);
-    if (pickMode === 'origin') {
-      setOrigin({ lon, lat, displayName: label });
-    } else if (pickMode === 'destination') {
-      setDestination({ lon, lat, displayName: label });
-    }
-    setPickMode('none');
-  };
+  const handleMapPick = useCallback(
+    (lon: number, lat: number) => {
+      const label =
+        poiIndexRef.current?.describeCoordinate(lon, lat, locale) ??
+        t.pinnedAt(lat, lon);
+      if (pickMode === 'origin') {
+        setOrigin({ lon, lat, displayName: label });
+      } else if (pickMode === 'destination') {
+        setDestination({ lon, lat, displayName: label });
+      }
+      setPickMode('none');
+    },
+    [locale, pickMode, t],
+  );
 
   const fetchGpsLocation = (assignTo?: ActiveField) => {
     if (!navigator.geolocation) {
@@ -757,7 +827,7 @@ export function App() {
         graph={graph}
         buildings={buildings}
         bbox={stitchedBbox}
-        center={[midLon, midLat]}
+        center={mapCenter}
         solar={solar}
         theme={theme}
         showShadows={showShadows}
@@ -1019,6 +1089,7 @@ export function App() {
                 <span className="status-chip">
                   <Thermometer className="icon-xs" />
                   {weather.tempC}°C
+                  {weather.uvIndex !== null ? ` · UV ${weather.uvIndex}` : ''}
                 </span>
               )}
               <span className="status-chip sun-chip">
@@ -1472,7 +1543,10 @@ export function App() {
                       />
                       <span className="slider-cap">{t.maxAc}</span>
                     </div>
-                    <div className="dot-legend" aria-label="Route legend">
+                    <div
+                      className="dot-legend"
+                      aria-label={locale === 'zh-HK' ? '路線圖例' : 'Route legend'}
+                    >
                       <span>
                         <i className="ldot indoor" />
                         {t.ac}

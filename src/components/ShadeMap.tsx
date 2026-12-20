@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import maplibregl from 'maplibre-gl';
 import type { DualRouteResponse, RouteResult } from '../routing/types';
 import type { BuildingDataset } from '../types/buildings';
@@ -77,7 +77,7 @@ function routeToGeoJson(
   };
 }
 
-export function ShadeMap({
+export const ShadeMap = memo(function ShadeMap({
   graph,
   buildings,
   bbox,
@@ -147,7 +147,7 @@ export function ShadeMap({
       shadowCanvasRef.current = c;
     }
 
-    if (s.buildings) {
+    if (s.buildings && s.showShadows) {
       renderUnifiedShadowCanvas(
         shadowCanvasRef.current,
         s.buildings,
@@ -177,23 +177,25 @@ export function ShadeMap({
     if (!map.getSource('graph-edges')) {
       map.addSource('graph-edges', {
         type: 'geojson',
-        data: s.graph
-          ? buildEdgesGeoJson(
-              s.graph.edges,
-              s.graph.nodes,
-              s.levelFilter,
-              s.visibleCovers,
-            )
-          : { type: 'FeatureCollection', features: [] },
+        data:
+          s.showNetwork && s.graph
+            ? buildEdgesGeoJson(
+                s.graph.edges,
+                s.graph.nodes,
+                s.levelFilter,
+                s.visibleCovers,
+              )
+            : { type: 'FeatureCollection', features: [] },
       });
     }
 
     if (!map.getSource('graph-nodes')) {
       map.addSource('graph-nodes', {
         type: 'geojson',
-        data: s.graph
-          ? buildNodesGeoJson(s.graph.nodes, s.levelFilter)
-          : { type: 'FeatureCollection', features: [] },
+        data:
+          s.showNetwork && s.graph
+            ? buildNodesGeoJson(s.graph.nodes, s.levelFilter)
+            : { type: 'FeatureCollection', features: [] },
       });
     }
 
@@ -477,48 +479,41 @@ export function ShadeMap({
       const cSrc = map.getSource('building-shadows-canvas') as
         | maplibregl.CanvasSource
         | undefined;
-      if (cSrc && shadowCanvasRef.current) {
-        cSrc.setCoordinates(bboxToCanvasCoords(bbox));
+      cSrc?.setCoordinates(bboxToCanvasCoords(bbox));
+    };
+    if (map.getSource('buildings-3d')) update();
+    else map.once('style.load', update);
+  }, [buildings, bbox]);
+
+  // Sync live projected skyscraper shadows when solar angle, tiles, theme, or visibility changes
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !buildings || !showShadows) return;
+    let rafId = 0;
+    const scheduleUpdate = () => {
+      cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        const canvas = shadowCanvasRef.current;
+        const src = map.getSource('building-shadows-canvas') as
+          | maplibregl.CanvasSource
+          | undefined;
+        if (!canvas || !src) return;
         renderUnifiedShadowCanvas(
-          shadowCanvasRef.current,
+          canvas,
           buildings,
           bbox,
           solar.altitudeDeg,
           solar.azimuthDeg,
           theme,
         );
-        cSrc.play();
-        cSrc.pause();
-      }
+        src.play();
+        src.pause();
+      });
     };
-    if (map.getSource('buildings-3d')) update();
-    else map.once('style.load', update);
-  }, [buildings, bbox, theme]);
-
-  // Sync live projected skyscraper shadows when solar angle changes
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !buildings) return;
-    const update = () => {
-      const canvas = shadowCanvasRef.current;
-      const src = map.getSource('building-shadows-canvas') as
-        | maplibregl.CanvasSource
-        | undefined;
-      if (!canvas || !src) return;
-      renderUnifiedShadowCanvas(
-        canvas,
-        buildings,
-        bbox,
-        solar.altitudeDeg,
-        solar.azimuthDeg,
-        theme,
-      );
-      src.play();
-      src.pause();
-    };
-    if (map.getSource('building-shadows-canvas')) update();
-    else map.once('style.load', update);
-  }, [buildings, bbox, solar.altitudeDeg, solar.azimuthDeg, theme]);
+    if (map.getSource('building-shadows-canvas')) scheduleUpdate();
+    else map.once('style.load', scheduleUpdate);
+    return () => cancelAnimationFrame(rafId);
+  }, [buildings, bbox, solar.altitudeDeg, solar.azimuthDeg, theme, showShadows]);
 
   // Toggle 3D buildings & shadow layer visibility
   useEffect(() => {
@@ -554,10 +549,10 @@ export function ShadeMap({
     else map.once('style.load', applyVis);
   }, [showNetwork]);
 
-  // Sync filtered base graph
+  // Sync filtered base graph lazily only when the walkway network overlay is enabled
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !graph) return;
+    if (!map || !graph || !showNetwork) return;
     const update = () => {
       const edgeSrc = map.getSource('graph-edges') as
         | maplibregl.GeoJSONSource
@@ -573,7 +568,7 @@ export function ShadeMap({
     };
     if (map.getSource('graph-edges')) update();
     else map.once('style.load', update);
-  }, [graph, levelFilter, visibleCovers]);
+  }, [graph, levelFilter, visibleCovers, showNetwork]);
 
   // Sync dual routes, A/B markers, and auto-fitBounds above the bottom sheet
   useEffect(() => {
@@ -596,26 +591,41 @@ export function ShadeMap({
     if (map.getSource('route-shaded')) updateRoutes();
     else map.once('style.load', updateRoutes);
 
-    originMarkerRef.current?.remove();
-    destMarkerRef.current?.remove();
-    originMarkerRef.current = null;
-    destMarkerRef.current = null;
+    if (!routes) {
+      originMarkerRef.current?.remove();
+      destMarkerRef.current?.remove();
+      originMarkerRef.current = null;
+      destMarkerRef.current = null;
+      return;
+    }
 
-    if (!routes) return;
+    if (!originMarkerRef.current) {
+      const aEl = document.createElement('div');
+      aEl.className = 'route-pin pin-origin';
+      aEl.textContent = 'A';
+      originMarkerRef.current = new maplibregl.Marker({ element: aEl })
+        .setLngLat([routes.originNode.lon, routes.originNode.lat])
+        .addTo(map);
+    } else {
+      originMarkerRef.current.setLngLat([
+        routes.originNode.lon,
+        routes.originNode.lat,
+      ]);
+    }
 
-    const aEl = document.createElement('div');
-    aEl.className = 'route-pin pin-origin';
-    aEl.textContent = 'A';
-    originMarkerRef.current = new maplibregl.Marker({ element: aEl })
-      .setLngLat([routes.originNode.lon, routes.originNode.lat])
-      .addTo(map);
-
-    const bEl = document.createElement('div');
-    bEl.className = 'route-pin pin-dest';
-    bEl.textContent = 'B';
-    destMarkerRef.current = new maplibregl.Marker({ element: bEl })
-      .setLngLat([routes.destNode.lon, routes.destNode.lat])
-      .addTo(map);
+    if (!destMarkerRef.current) {
+      const bEl = document.createElement('div');
+      bEl.className = 'route-pin pin-dest';
+      bEl.textContent = 'B';
+      destMarkerRef.current = new maplibregl.Marker({ element: bEl })
+        .setLngLat([routes.destNode.lon, routes.destNode.lat])
+        .addTo(map);
+    } else {
+      destMarkerRef.current.setLngLat([
+        routes.destNode.lon,
+        routes.destNode.lat,
+      ]);
+    }
 
     const fitKey = `${bbox.join(',')}|${routes.originNode.id}-${routes.destNode.id}`;
     if (fitKey !== lastFitKeyRef.current) {
@@ -755,4 +765,4 @@ export function ShadeMap({
   }, [userLocation]);
 
   return <div ref={containerRef} className="map-container" />;
-}
+});
