@@ -296,8 +296,12 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
 
 export function getInitialLocale(): Locale {
   if (typeof window === 'undefined') return 'en';
-  const saved = window.localStorage.getItem('shadewalk-locale');
-  if (saved === 'en' || saved === 'zh-HK') return saved;
+  try {
+    const saved = window.localStorage.getItem('shadewalk-locale');
+    if (saved === 'en' || saved === 'zh-HK') return saved;
+  } catch {
+    // Ignore storage access errors in restricted WebViews / private mode
+  }
   const nav = navigator.language.toLowerCase();
   if (nav.startsWith('zh')) return 'zh-HK';
   return 'en';

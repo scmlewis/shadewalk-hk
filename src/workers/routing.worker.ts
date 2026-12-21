@@ -43,7 +43,33 @@ export type WorkerResponse =
 let engine: RoutingEngine | null = null;
 let manifest: TileManifest | null = null;
 let availableTiles = new Set<string>();
+const MAX_CACHED_TILES = 80;
+const MAX_CORRIDOR_STEPS = 120;
+const TILE_FETCH_TIMEOUT_MS = 8000;
+const TILE_FETCH_CONCURRENCY = 6;
+
 const tileCache = new Map<string, TilePayload>();
+
+function getCachedTile(key: string): TilePayload | undefined {
+  const payload = tileCache.get(key);
+  if (!payload) return undefined;
+  // Refresh insertion order for simple LRU eviction
+  tileCache.delete(key);
+  tileCache.set(key, payload);
+  return payload;
+}
+
+function setCachedTile(key: string, payload: TilePayload): void {
+  if (tileCache.has(key)) {
+    tileCache.delete(key);
+  }
+  tileCache.set(key, payload);
+  while (tileCache.size > MAX_CACHED_TILES) {
+    const oldestKey = tileCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    tileCache.delete(oldestKey);
+  }
+}
 let activeTileSetKey = '';
 let activeStitchedBbox: [number, number, number, number] = [
   113.8, 22.12, 114.48, 22.59,
@@ -73,7 +99,10 @@ function selectTilesForRoute(
   const dLon = dest.lon - origin.lon;
   const dLat = dest.lat - origin.lat;
   const approxDeg = Math.hypot(dLon, dLat);
-  const steps = Math.max(1, Math.ceil(approxDeg / 0.005));
+  const steps = Math.max(
+    1,
+    Math.min(MAX_CORRIDOR_STEPS, Math.ceil(approxDeg / 0.005)),
+  );
 
   const keySet = new Set<string>();
   const addWithNeighbors = (tx: number, ty: number, radius: number) => {
@@ -117,18 +146,23 @@ function selectTilesForRoute(
 async function fetchTiles(keys: string[]): Promise<TilePayload[]> {
   const missing = keys.filter((k) => !tileCache.has(k));
   if (missing.length > 0) {
-    const fetched = await Promise.all(
-      missing.map(async (k) => {
-        const res = await fetch(`/data/tiles/${k}.json`);
-        if (!res.ok) throw new Error(`Tile ${k} HTTP ${res.status}`);
-        return [k, (await res.json()) as TilePayload] as const;
-      }),
-    );
-    for (const [k, payload] of fetched) {
-      tileCache.set(k, payload);
+    for (let i = 0; i < missing.length; i += TILE_FETCH_CONCURRENCY) {
+      const batch = missing.slice(i, i + TILE_FETCH_CONCURRENCY);
+      const fetched = await Promise.all(
+        batch.map(async (k) => {
+          const res = await fetch(`/data/tiles/${k}.json`, {
+            signal: AbortSignal.timeout(TILE_FETCH_TIMEOUT_MS),
+          });
+          if (!res.ok) throw new Error(`Tile ${k} HTTP ${res.status}`);
+          return [k, (await res.json()) as TilePayload] as const;
+        }),
+      );
+      for (const [k, payload] of fetched) {
+        setCachedTile(k, payload);
+      }
     }
   }
-  return keys.map((k) => tileCache.get(k)!);
+  return keys.map((k) => getCachedTile(k)!);
 }
 
 function stitchTiles(

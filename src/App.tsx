@@ -99,9 +99,27 @@ interface SelectedEndpoint extends RouteRequestPoint {
 
 type ActiveField = 'origin' | 'destination';
 
+function safeStorageGet(key: string): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function safeStorageSet(key: string, value: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // Ignore storage quota or private browsing errors
+  }
+}
+
 function getInitialTheme(): ThemeMode {
   if (typeof window === 'undefined') return 'light';
-  const saved = window.localStorage.getItem('shadewalk-theme');
+  const saved = safeStorageGet('shadewalk-theme');
   if (saved === 'light' || saved === 'dark') return saved;
   return window.matchMedia?.('(prefers-color-scheme: dark)').matches
     ? 'dark'
@@ -168,13 +186,34 @@ function groupRouteSteps(
   return steps;
 }
 
+function isValidPlaceSuggestion(item: unknown): item is PlaceSuggestion {
+  if (!item || typeof item !== 'object') return false;
+  const p = item as Record<string, unknown>;
+  return (
+    typeof p.id === 'string' &&
+    typeof p.name === 'string' &&
+    p.name.length > 0 &&
+    p.name.length <= 160 &&
+    typeof p.sublabel === 'string' &&
+    typeof p.lon === 'number' &&
+    Number.isFinite(p.lon) &&
+    p.lon >= HK_BOUNDS[0] &&
+    p.lon <= HK_BOUNDS[2] &&
+    typeof p.lat === 'number' &&
+    Number.isFinite(p.lat) &&
+    p.lat >= HK_BOUNDS[1] &&
+    p.lat <= HK_BOUNDS[3] &&
+    (p.source === 'local' || p.source === 'poi' || p.source === 'als')
+  );
+}
+
 function loadRecentPlaces(): PlaceSuggestion[] {
-  if (typeof window === 'undefined') return [];
   try {
-    const raw = window.localStorage.getItem('shadewalk-recents');
+    const raw = safeStorageGet('shadewalk-recents');
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as PlaceSuggestion[]).slice(0, 5) : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(isValidPlaceSuggestion).slice(0, 5);
   } catch {
     return [];
   }
@@ -228,21 +267,50 @@ function readUrlInit() {
     name: string | null,
   ): SelectedEndpoint | null => {
     if (!coordStr) return null;
-    const [lon, lat] = coordStr.split(',').map(Number);
-    if (Number.isNaN(lon) || Number.isNaN(lat)) return null;
+    const parts = coordStr.split(',');
+    if (parts.length !== 2) return null;
+    const lon = Number(parts[0]);
+    const lat = Number(parts[1]);
+    if (
+      !Number.isFinite(lon) ||
+      !Number.isFinite(lat) ||
+      lon < HK_BOUNDS[0] ||
+      lon > HK_BOUNDS[2] ||
+      lat < HK_BOUNDS[1] ||
+      lat > HK_BOUNDS[3]
+    ) {
+      return null;
+    }
+    const cleanName = name ? name.trim().slice(0, 80) : '';
     return {
       lon,
       lat,
-      displayName: name || `${lat.toFixed(4)}, ${lon.toFixed(4)}`,
+      displayName: cleanName || `${lat.toFixed(4)}, ${lon.toFixed(4)}`,
     };
   };
+
+  const rawPriority = p.get('p');
+  const parsedPriority = rawPriority !== null ? Number(rawPriority) : NaN;
+  const shadePriority = Number.isFinite(parsedPriority)
+    ? Math.max(0, Math.min(3, parsedPriority))
+    : null;
+
+  const rawTime = p.get('t');
+  const parsedTime = rawTime !== null ? Number(rawTime) : NaN;
+  const timeMinutesHKT = Number.isFinite(parsedTime)
+    ? Math.max(0, Math.min(1439, Math.round(parsedTime)))
+    : null;
+
+  const rawDate = p.get('date');
+  const dateStr =
+    rawDate && /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : null;
 
   return {
     origin: parsePair(p.get('a'), p.get('an')),
     dest: parsePair(p.get('b'), p.get('bn')),
-    shadePriority: p.get('p') ? Number(p.get('p')) : null,
-    timeMinutesHKT: p.get('t') ? Number(p.get('t')) : null,
-    dateStr: p.get('date') || null,
+    shadePriority,
+    timeMinutesHKT,
+    dateStr,
     avoidStairs: p.get('sf') === '1',
   };
 }
@@ -373,7 +441,7 @@ export function App() {
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
-    window.localStorage.setItem('shadewalk-theme', theme);
+    safeStorageSet('shadewalk-theme', theme);
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
       meta.setAttribute('content', theme === 'dark' ? '#0b0f14' : '#ecebe7');
@@ -383,7 +451,7 @@ export function App() {
   useEffect(() => {
     document.documentElement.lang = locale;
     document.title = t.pageTitle;
-    window.localStorage.setItem('shadewalk-locale', locale);
+    safeStorageSet('shadewalk-locale', locale);
   }, [locale, t.pageTitle]);
 
   // Track online/offline status (useful underground in HK MTR concourses)
@@ -680,7 +748,7 @@ export function App() {
         place,
         ...prev.filter((p) => p.name.toLowerCase() !== place.name.toLowerCase()),
       ].slice(0, 5);
-      window.localStorage.setItem('shadewalk-recents', JSON.stringify(next));
+      safeStorageSet('shadewalk-recents', JSON.stringify(next));
       return next;
     });
 
@@ -769,18 +837,23 @@ export function App() {
     window.history.replaceState(null, '', `?${params.toString()}`);
 
     try {
+      let shared = false;
       if (navigator.share) {
         await navigator.share({
           title: `${t.appName}: ${originName} → ${destName}`,
           url: shareUrl,
         });
-      } else if (navigator.clipboard) {
+        shared = true;
+      } else if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(shareUrl);
+        shared = true;
       }
-      setCopiedShare(true);
-      window.setTimeout(() => setCopiedShare(false), 2000);
+      if (shared) {
+        setCopiedShare(true);
+        window.setTimeout(() => setCopiedShare(false), 2000);
+      }
     } catch {
-      // User cancelled share sheet
+      // User cancelled share sheet or clipboard permission denied
     }
   };
 
