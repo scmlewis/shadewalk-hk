@@ -20,11 +20,29 @@ export interface PlaceSuggestion {
   distanceM?: number;
 }
 
+export type HkoWarningKind =
+  | 'typhoon'
+  | 'rainstorm'
+  | 'thunderstorm'
+  | 'heat'
+  | 'cold'
+  | 'other';
+
+export interface HkoWarning {
+  code: string;
+  name: string;
+  kind: HkoWarningKind;
+  severity: 'danger' | 'warn';
+}
+
 export interface HkoWeather {
   tempC: number;
   station: string;
   uvIndex: number | null;
   uvDesc: string | null;
+  isRaining: boolean;
+  maxRainfallMm: number;
+  warnings: HkoWarning[];
 }
 
 /**
@@ -216,6 +234,12 @@ export async function searchHkPlaces(
   }
 }
 
+interface HkoWarnsumEntry {
+  name?: string;
+  code?: string;
+  actionCode?: string;
+}
+
 interface HkoRhrreadResponse {
   temperature?: {
     data?: Array<{ place: string; value: number; unit: string }>;
@@ -223,6 +247,44 @@ interface HkoRhrreadResponse {
   uvindex?: {
     data?: Array<{ place: string; value: number; desc: string }>;
   };
+  rainfall?: {
+    data?: Array<{ place: string; max?: number; unit?: string }>;
+  };
+  warnsum?: Record<string, HkoWarnsumEntry>;
+}
+
+function classifyWarning(
+  key: string,
+  entry: HkoWarnsumEntry,
+): HkoWarning | null {
+  if (!entry || entry.actionCode === 'CANCEL') return null;
+  const code = (entry.code || key || '').toUpperCase();
+  const name = (entry.name || code).trim();
+  if (!code || !name) return null;
+
+  if (key === 'WTCSGNL' || code.startsWith('TC')) {
+    const isDanger = code !== 'TC1';
+    return { code, name, kind: 'typhoon', severity: isDanger ? 'danger' : 'warn' };
+  }
+  if (key === 'WRAIN' || code.startsWith('WRAIN')) {
+    const isDanger = code === 'WRAINR' || code === 'WRAINB';
+    return {
+      code,
+      name,
+      kind: 'rainstorm',
+      severity: isDanger ? 'danger' : 'warn',
+    };
+  }
+  if (key === 'WTS' || code === 'WTS') {
+    return { code, name, kind: 'thunderstorm', severity: 'warn' };
+  }
+  if (key === 'WHOT' || code === 'WHOT') {
+    return { code, name, kind: 'heat', severity: 'warn' };
+  }
+  if (key === 'WCOLD' || key === 'WFROST' || code === 'WCOLD' || code === 'WFROST') {
+    return { code, name, kind: 'cold', severity: 'warn' };
+  }
+  return { code, name, kind: 'other', severity: 'warn' };
 }
 
 export async function fetchHkoWeather(): Promise<HkoWeather | null> {
@@ -239,11 +301,46 @@ export async function fetchHkoWeather(): Promise<HkoWeather | null> {
     if (!preferred) return null;
 
     const uv = data.uvindex?.data?.[0];
+
+    let maxRainfallMm = 0;
+    for (const r of data.rainfall?.data ?? []) {
+      if (typeof r.max === 'number' && Number.isFinite(r.max) && r.max > maxRainfallMm) {
+        maxRainfallMm = r.max;
+      }
+    }
+
+    const warnings: HkoWarning[] = [];
+    if (data.warnsum && typeof data.warnsum === 'object') {
+      for (const [key, entry] of Object.entries(data.warnsum)) {
+        const classified = classifyWarning(key, entry);
+        if (classified) warnings.push(classified);
+      }
+    }
+    const order: Record<HkoWarningKind, number> = {
+      typhoon: 0,
+      rainstorm: 1,
+      thunderstorm: 2,
+      heat: 3,
+      cold: 4,
+      other: 5,
+    };
+    warnings.sort((a, b) => order[a.kind] - order[b.kind]);
+
+    const hasRainWarning = warnings.some(
+      (w) =>
+        w.kind === 'rainstorm' ||
+        w.kind === 'thunderstorm' ||
+        w.kind === 'typhoon',
+    );
+
     return {
       tempC: preferred.value,
       station: preferred.place,
       uvIndex: uv ? uv.value : null,
       uvDesc: uv ? uv.desc : null,
+      isRaining: maxRainfallMm > 0 || hasRainWarning,
+      maxRainfallMm,
+      warnings,
     };
   } catch {
     return null;

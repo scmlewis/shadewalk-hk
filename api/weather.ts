@@ -26,31 +26,57 @@ export default async function handler(
   }
 
   try {
-    const upstream = await fetch(
-      'https://data.weather.gov.hk/weatherAPI/opendata/weather.php?dataType=rhrread&lang=en',
-      {
-        headers: { Accept: 'application/json' },
-        signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
-      },
-    );
+    const [rhrreadRes, warnsumRes] = await Promise.all([
+      fetch(
+        'https://data.weather.gov.hk/weatherAPI/opendata/weather.php?dataType=rhrread&lang=en',
+        {
+          headers: { Accept: 'application/json' },
+          signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+        },
+      ),
+      fetch(
+        'https://data.weather.gov.hk/weatherAPI/opendata/weather.php?dataType=warnsum&lang=en',
+        {
+          headers: { Accept: 'application/json' },
+          signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+        },
+      ).catch(() => null),
+    ]);
 
-    if (!upstream.ok) {
+    if (!rhrreadRes.ok) {
       sendJson(res, 502, JSON.stringify({ error: 'Weather service unavailable' }));
       return;
     }
 
-    const body = await upstream.text();
+    const rhrreadText = await rhrreadRes.text();
+    let rhrreadJson: Record<string, unknown>;
     try {
-      JSON.parse(body);
+      const parsed: unknown = JSON.parse(rhrreadText);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new Error('Unexpected payload');
+      }
+      rhrreadJson = parsed as Record<string, unknown>;
     } catch {
       sendJson(res, 502, JSON.stringify({ error: 'Invalid weather service response' }));
       return;
     }
 
+    let warnsum: Record<string, unknown> = {};
+    if (warnsumRes && warnsumRes.ok) {
+      try {
+        const wParsed: unknown = await warnsumRes.json();
+        if (wParsed && typeof wParsed === 'object' && !Array.isArray(wParsed)) {
+          warnsum = wParsed as Record<string, unknown>;
+        }
+      } catch {
+        // Ignore warnsum parse errors and return base weather data
+      }
+    }
+
     sendJson(
       res,
       200,
-      body,
+      JSON.stringify({ ...rhrreadJson, warnsum }),
       'public, s-maxage=900, stale-while-revalidate=1800',
     );
   } catch (err: unknown) {

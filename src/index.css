@@ -1455,10 +1455,160 @@ input:focus-visible {
   border-color: transparent;
 }
 
+.chip-toggle.rain-active {
+  background: #2563eb;
+  color: #ffffff;
+  border-color: transparent;
+}
+
 .chip-toggle.stepfree-active {
   background: var(--c-covered);
   color: #ffffff;
   border-color: transparent;
+}
+
+/* HKO Weather / Warning Banner */
+.weather-alert-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 11px;
+  font-size: 11.5px;
+  font-weight: 600;
+  border: 1px solid transparent;
+}
+
+.weather-alert-banner.warn {
+  background: rgba(217, 107, 39, 0.12);
+  border-color: rgba(217, 107, 39, 0.3);
+  color: var(--text);
+}
+
+.weather-alert-banner.rain {
+  background: rgba(37, 99, 235, 0.12);
+  border-color: rgba(37, 99, 235, 0.3);
+  color: var(--text);
+}
+
+.weather-alert-banner.danger {
+  background: rgba(220, 38, 38, 0.14);
+  border-color: rgba(220, 38, 38, 0.38);
+  color: var(--text);
+}
+
+.weather-alert-icon {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.weather-alert-banner.warn .weather-alert-icon {
+  color: var(--c-sun);
+}
+
+.weather-alert-banner.rain .weather-alert-icon {
+  color: #2563eb;
+}
+
+.weather-alert-banner.danger .weather-alert-icon {
+  color: #dc2626;
+}
+
+.weather-alert-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.weather-alert-btn {
+  border: 1px solid rgba(37, 99, 235, 0.38);
+  background: rgba(37, 99, 235, 0.12);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.weather-alert-btn.active {
+  background: #2563eb;
+  color: #ffffff;
+  border-color: transparent;
+}
+
+/* Best Time to Leave Forecast Strip */
+.forecast-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.forecast-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.forecast-chips {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.forecast-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 6px 4px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.forecast-chip:hover {
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
+}
+
+.forecast-chip.current {
+  border-color: var(--border-strong);
+}
+
+.forecast-chip.best {
+  background: var(--surface-tinted);
+  border-color: var(--border-accent);
+}
+
+.fc-when {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.forecast-chip.best .fc-when {
+  color: var(--accent);
+}
+
+.fc-time {
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.fc-pct {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
 }
 
 /* Map Pick Banner */
@@ -1645,10 +1795,141 @@ input[type='range']::-webkit-slider-thumb:hover {
   box-shadow: var(--shadow-sm) !important;
 }
 
+/* Responsive Visibility Helpers */
+.mobile-only {
+  display: none !important;
+}
+
+/* Mobile Compact Single-Line Trip Bar */
+.compact-trip-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.compact-trip-trigger {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  padding: 4px 2px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.compact-dot {
+  width: 7px !important;
+  height: 7px !important;
+  flex-shrink: 0;
+}
+
+.compact-trip-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.compact-arrow {
+  flex-shrink: 0;
+}
+
+.compact-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.compact-temp {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  padding: 0 2px;
+}
+
+.compact-opt-btn {
+  position: relative;
+}
+
+.compact-opt-btn.active {
+  background: var(--ink-active-bg);
+  color: var(--ink-active-text);
+  border-color: transparent;
+}
+
+.offline-pill.compact {
+  padding: 3px 6px;
+}
+
+.popover-intent-wrap {
+  width: 100%;
+}
+
+.intent-segmented.full-width {
+  max-width: none;
+  width: 100%;
+}
+
+.drawer-solar-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.time-pill-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 700;
+  backdrop-filter: blur(18px) saturate(130%);
+  -webkit-backdrop-filter: blur(18px) saturate(130%);
+  box-shadow: var(--shadow-md);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.time-pill-trigger.active {
+  background: var(--ink-active-bg);
+  color: var(--ink-active-text);
+  border-color: transparent;
+}
+
 /* ============================================================
-   Mobile Layout (< 768px): Top Trip Bar + Floating Solar Strip + Bottom Sheet
+   Mobile Layout (< 768px): Compact Trip Pill + Floating Controls + Lean Sheet
    ============================================================ */
 @media (max-width: 767px) {
+  .desktop-only {
+    display: none !important;
+  }
+
+  .mobile-only {
+    display: flex !important;
+  }
+
+  .popover-intent-wrap.mobile-only {
+    display: block !important;
+  }
+
+  .time-drawer.mobile-only {
+    display: flex !important;
+  }
+
   .app-shell {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr) auto auto;
@@ -1660,9 +1941,9 @@ input[type='range']::-webkit-slider-thumb:hover {
   .wayfinder-top {
     grid-column: 1;
     grid-row: 1;
-    padding: 10px 12px 12px;
-    gap: 9px;
-    border-radius: 18px;
+    padding: 8px 10px;
+    gap: 7px;
+    border-radius: 16px;
   }
 
   .pick-banner {
@@ -1679,12 +1960,16 @@ input[type='range']::-webkit-slider-thumb:hover {
     max-width: none;
   }
 
+  .solar-bar-row {
+    justify-content: flex-end;
+  }
+
   .route-sheet {
     grid-column: 1;
     grid-row: 4;
-    padding: 8px 14px 14px;
-    border-radius: 20px;
-    max-height: 52dvh;
+    padding: 6px 12px 12px;
+    border-radius: 18px;
+    max-height: 46dvh;
   }
 
   .sheet-handle-btn {
@@ -1692,29 +1977,29 @@ input[type='range']::-webkit-slider-thumb:hover {
   }
 
   .route-panel {
-    gap: 10px;
+    gap: 8px;
   }
 
   .compare-card {
-    padding: 11px 12px;
-    gap: 7px;
+    padding: 9px 11px;
+    gap: 6px;
   }
 
   .hero-time strong {
-    font-size: 24px;
+    font-size: 22px;
   }
 
   .locate-fab {
-    width: 42px;
-    height: 42px;
+    width: 40px;
+    height: 40px;
   }
 
   .hide-xs {
     display: none;
   }
 
+  /* Phone users pinch-to-zoom; hiding zoom/compass clears the right edge and avoids banner overlap */
   .maplibregl-ctrl-top-right {
-    top: 146px !important;
-    right: 8px !important;
+    display: none !important;
   }
 }

@@ -1,5 +1,9 @@
 import { RoutingEngine } from '../routing/engine';
-import type { DualRouteResponse, RouteQuery } from '../routing/types';
+import type {
+  DepartureForecastSlot,
+  DualRouteResponse,
+  RouteQuery,
+} from '../routing/types';
 import type { BuildingDataset, BuildingTuple } from '../types/buildings';
 import type {
   GraphEdgeTuple,
@@ -7,6 +11,13 @@ import type {
   RoutingGraph,
 } from '../types/graph';
 import type { TileManifest, TilePayload } from '../types/tiles';
+
+export interface ForecastSlotInput {
+  offsetMin: number;
+  timeMinutesHKT: number;
+  solar: { altitudeDeg: number; azimuthDeg: number };
+  envMultiplier: number;
+}
 
 export type WorkerRequest =
   | {
@@ -17,7 +28,13 @@ export type WorkerRequest =
     }
   | { id: number; type: 'INIT_TILES'; manifest: TileManifest }
   | { id: number; type: 'ROUTE'; query: RouteQuery }
-  | { id: number; type: 'ROUTE_TILED'; query: RouteQuery };
+  | { id: number; type: 'ROUTE_TILED'; query: RouteQuery }
+  | {
+      id: number;
+      type: 'FORECAST';
+      query: RouteQuery;
+      slots: ForecastSlotInput[];
+    };
 
 export interface TiledRouteMeta {
   tileKeys: string[];
@@ -38,6 +55,7 @@ export type WorkerResponse =
       result: DualRouteResponse;
       meta: TiledRouteMeta;
     }
+  | { id: number; type: 'FORECAST_OK'; slots: DepartureForecastSlot[] }
   | { id: number; type: 'ERROR'; error: string };
 
 let engine: RoutingEngine | null = null;
@@ -314,6 +332,27 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
         },
       };
       self.postMessage(response);
+      return;
+    }
+
+    if (msg.type === 'FORECAST') {
+      if (!engine) {
+        const response: WorkerResponse = {
+          id: msg.id,
+          type: 'FORECAST_OK',
+          slots: [],
+        };
+        self.postMessage(response);
+        return;
+      }
+      const slots = engine.computeDepartureForecast(msg.query, msg.slots);
+      const response: WorkerResponse = {
+        id: msg.id,
+        type: 'FORECAST_OK',
+        slots,
+      };
+      self.postMessage(response);
+      return;
     }
   } catch (err: unknown) {
     const response: WorkerResponse = {

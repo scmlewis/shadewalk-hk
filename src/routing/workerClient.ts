@@ -1,8 +1,13 @@
 import type { BuildingDataset } from '../types/buildings';
 import type { RoutingGraph } from '../types/graph';
 import type { TileManifest } from '../types/tiles';
-import type { DualRouteResponse, RouteQuery } from './types';
 import type {
+  DepartureForecastSlot,
+  DualRouteResponse,
+  RouteQuery,
+} from './types';
+import type {
+  ForecastSlotInput,
   TiledRouteMeta,
   WorkerRequest,
   WorkerResponse,
@@ -12,7 +17,8 @@ type WorkerRequestPayload =
   | { type: 'INIT'; graph: RoutingGraph; buildings?: BuildingDataset | null }
   | { type: 'INIT_TILES'; manifest: TileManifest }
   | { type: 'ROUTE'; query: RouteQuery }
-  | { type: 'ROUTE_TILED'; query: RouteQuery };
+  | { type: 'ROUTE_TILED'; query: RouteQuery }
+  | { type: 'FORECAST'; query: RouteQuery; slots: ForecastSlotInput[] };
 
 type PendingResolver = {
   resolve: (value: WorkerResponse) => void;
@@ -97,6 +103,17 @@ export class RoutingWorkerClient {
       throw new Error('Unexpected worker response for ROUTE_TILED');
     }
     return { result: res.result, meta: res.meta };
+  }
+
+  async computeDepartureForecast(
+    query: RouteQuery,
+    slots: ForecastSlotInput[],
+  ): Promise<DepartureForecastSlot[]> {
+    const res = await this.send({ type: 'FORECAST', query, slots });
+    if (res.type !== 'FORECAST_OK') {
+      throw new Error('Unexpected worker response for FORECAST');
+    }
+    return res.slots;
   }
 
   dispose(): void {

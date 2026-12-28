@@ -544,4 +544,69 @@ describe('RoutingEngine on real Taikoo / Quarry Bay OSM graph', () => {
     );
     expect(res.computeTimeMs).toBeLessThan(300);
   });
+
+  it('ignores building shadows and prefers covered walkways in rainMode (Stay Dry)', () => {
+    const rainGraph: RoutingGraph = {
+      meta: {
+        region: 'test_rain',
+        name: 'Rain Mode Test',
+        bbox: [114.21, 22.28, 114.22, 22.29],
+        updated: '2026-12-28',
+        types: ['indoor', 'covered', 'exposed'],
+        modes: ['walk', 'stairs', 'escalator', 'lift'],
+      },
+      nodes: [
+        [114.21, 22.286, 0, 1, 'Start'],
+        [114.212, 22.286, 0, 1, 'End'],
+      ],
+      edges: [
+        [0, 1, 100, 2, 0, null], // exposed street (even if fully shadowed)
+        [0, 1, 260, 1, 0, null], // covered walkway (2.6x longer)
+      ],
+    };
+    const rainEngine = new RoutingEngine(rainGraph);
+    const exposedEdge = rainEngine.edges[0];
+    const coveredEdge = rainEngine.edges[1];
+
+    // In normal sun mode with full shadow (1.0), exposed is cheaper than a 2.6x covered detour
+    const normalExposed = computeEdgeWeight(exposedEdge, 'shaded', 2.0, 1.0, 1.0, false, false);
+    const normalCovered = computeEdgeWeight(coveredEdge, 'shaded', 2.0, 1.0, 0, false, false);
+    expect(normalExposed).toBeLessThan(normalCovered);
+
+    // In rainMode, building shadow is ignored and exposed is strictly penalized above the covered detour
+    const rainExposed = computeEdgeWeight(exposedEdge, 'shaded', 2.0, 1.0, 1.0, false, true);
+    const rainCovered = computeEdgeWeight(coveredEdge, 'shaded', 2.0, 1.0, 0, false, true);
+    expect(rainExposed).toBeGreaterThan(rainCovered);
+    // Still admissible (>= length)
+    expect(rainExposed).toBeGreaterThanOrEqual(exposedEdge.len);
+  });
+
+  it('computes Best Time to Leave forecast slots with a single best option', () => {
+    const engine = new RoutingEngine(centralGraph, centralBuildings);
+    const slots = [0, 30, 60, 90].map((offsetMin) => {
+      const tMin = 12 * 60 + offsetMin;
+      const s = getSolarContext(tMin, '2026-06-21', 22.28, 114.16);
+      return {
+        offsetMin,
+        timeMinutesHKT: tMin,
+        solar: { altitudeDeg: s.altitudeDeg, azimuthDeg: s.azimuthDeg },
+        envMultiplier: 1.0,
+      };
+    });
+    const forecast = engine.computeDepartureForecast(
+      {
+        origin: { lon: 114.1581, lat: 22.2852 },
+        destination: { lon: 114.1653, lat: 22.2775 },
+        shadePriority: 2.0,
+        timeMinutesHKT: 12 * 60,
+      },
+      slots,
+    );
+    expect(forecast).toHaveLength(4);
+    expect(forecast.filter((s) => s.isBest)).toHaveLength(1);
+    for (const slot of forecast) {
+      expect(slot.shadePct).toBeGreaterThanOrEqual(0);
+      expect(slot.shadePct).toBeLessThanOrEqual(100);
+    }
+  });
 });

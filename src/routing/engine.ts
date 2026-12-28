@@ -10,6 +10,7 @@ import { formatLevel, parseRoutingGraph } from '../utils/graphGeoJson';
 import { MinHeap } from './minHeap';
 import { ShadowEngine } from './shadowEngine';
 import type {
+  DepartureForecastSlot,
   DualRouteResponse,
   RouteQuery,
   RouteRequestPoint,
@@ -113,6 +114,7 @@ export function computeEdgeWeight(
   envMultiplier = 1.0,
   shadowFraction = 0,
   softAvoidStairs = false,
+  rainMode = false,
 ): number {
   const safeEnv = Math.max(1.0, envMultiplier);
   const verticalPenalty =
@@ -132,12 +134,18 @@ export function computeEdgeWeight(
       alphaCover = 1.0;
       break;
     case 'covered':
-      alphaCover = 1.15;
+      alphaCover = rainMode ? 1.05 : 1.15;
       break;
     case 'exposed':
-      // Building shadow reduces the direct-sun penalty while strictly keeping alphaCover >= 1.0
-      alphaCover = 1.0 + pUser * (1 - 0.72 * clampedShadow);
-      envScale = 1.0 + (safeEnv - 1.0) * (1 - clampedShadow);
+      if (rainMode) {
+        // Building shadows do not block rain: ignore shadowFraction and strongly penalize exposed segments
+        alphaCover = 1.0 + Math.max(2.5, pUser) * 1.4;
+        envScale = Math.max(1.25, safeEnv);
+      } else {
+        // Building shadow reduces the direct-sun penalty while strictly keeping alphaCover >= 1.0
+        alphaCover = 1.0 + pUser * (1 - 0.72 * clampedShadow);
+        envScale = 1.0 + (safeEnv - 1.0) * (1 - clampedShadow);
+      }
       break;
   }
 
@@ -258,6 +266,7 @@ export class RoutingEngine {
       envMultiplier?: number;
       avoidStairs?: boolean;
       softAvoidStairs?: boolean;
+      rainMode?: boolean;
       useHeuristic?: boolean;
       useShadows?: boolean;
     },
@@ -329,7 +338,7 @@ export class RoutingEngine {
         if (!isEdgeOpen(edge.open, options.timeMinutesHKT)) continue;
 
         const shadowFrac =
-          useShadows && options.mode === 'shaded'
+          useShadows && options.mode === 'shaded' && !options.rainMode
             ? this.getLazyEdgeShadow(edge)
             : 0;
         const w = computeEdgeWeight(
@@ -339,6 +348,7 @@ export class RoutingEngine {
           envMultiplier,
           shadowFrac,
           options.softAvoidStairs,
+          options.rainMode,
         );
         const tentativeG = gScore[u] + w;
 
@@ -381,6 +391,7 @@ export class RoutingEngine {
   computeDualRoutes(query: RouteQuery): DualRouteResponse {
     const t0 = performance.now();
     const avoidStairs = Boolean(query.avoidStairs);
+    const rainMode = Boolean(query.rainMode);
     const originNode = this.snapPoint(query.origin, 150, avoidStairs);
     const destNode = this.snapPoint(query.destination, 150, avoidStairs);
     this.prepareShadowCache(query.solar);
@@ -397,6 +408,7 @@ export class RoutingEngine {
         timeMinutesHKT: query.timeMinutesHKT,
         envMultiplier,
         avoidStairs,
+        rainMode,
         useShadows,
       });
       if (strict || !avoidStairs) return strict;
@@ -407,6 +419,7 @@ export class RoutingEngine {
         envMultiplier,
         avoidStairs: false,
         softAvoidStairs: true,
+        rainMode,
         useShadows,
       });
     };
@@ -427,6 +440,78 @@ export class RoutingEngine {
       shaded,
       computeTimeMs,
     };
+  }
+
+  computeDepartureForecast(
+    query: RouteQuery,
+    slots: Array<{
+      offsetMin: number;
+      timeMinutesHKT: number;
+      solar: { altitudeDeg: number; azimuthDeg: number };
+      envMultiplier: number;
+    }>,
+  ): DepartureForecastSlot[] {
+    const avoidStairs = Boolean(query.avoidStairs);
+    const rainMode = Boolean(query.rainMode);
+    const originNode = this.snapPoint(query.origin, 150, avoidStairs);
+    const destNode = this.snapPoint(query.destination, 150, avoidStairs);
+
+    const results: DepartureForecastSlot[] = [];
+    let bestScore = -1;
+
+    for (const slot of slots) {
+      this.prepareShadowCache(slot.solar);
+      const useShadows = Boolean(this.shadowEngine && slot.solar);
+
+      let route = this.findRoute(originNode.id, destNode.id, {
+        mode: 'shaded',
+        shadePriority: query.shadePriority,
+        timeMinutesHKT: slot.timeMinutesHKT,
+        envMultiplier: slot.envMultiplier,
+        avoidStairs,
+        rainMode,
+        useShadows,
+      });
+      if (!route && avoidStairs) {
+        route = this.findRoute(originNode.id, destNode.id, {
+          mode: 'shaded',
+          shadePriority: query.shadePriority,
+          timeMinutesHKT: slot.timeMinutesHKT,
+          envMultiplier: slot.envMultiplier,
+          avoidStairs: false,
+          softAvoidStairs: true,
+          rainMode,
+          useShadows,
+        });
+      }
+      if (!route) continue;
+
+      const metric = rainMode
+        ? route.cover.shelteredPct
+        : route.cover.totalShadePct;
+      if (metric > bestScore) bestScore = metric;
+
+      results.push({
+        offsetMin: slot.offsetMin,
+        timeMinutesHKT: slot.timeMinutesHKT,
+        shadePct: route.cover.totalShadePct,
+        shelteredPct: route.cover.shelteredPct,
+        durationMin: route.durationMin,
+        isBest: false,
+      });
+    }
+
+    if (results.length > 0 && bestScore >= 0) {
+      for (const r of results) {
+        const metric = rainMode ? r.shelteredPct : r.shadePct;
+        if (metric === bestScore) {
+          r.isBest = true;
+          break;
+        }
+      }
+    }
+
+    return results;
   }
 
   private buildRouteResult(

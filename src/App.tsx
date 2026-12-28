@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Accessibility,
+  AlertTriangle,
+  ArrowRight,
   ArrowUpDown,
   Building2,
   Calendar,
   Check,
   ChevronDown,
   ChevronUp,
+  Clock,
+  CloudRain,
   Crosshair,
   Eye,
   EyeOff,
@@ -57,6 +61,7 @@ import {
   haversineMeters,
 } from './routing/engine';
 import type {
+  DepartureForecastSlot,
   DualRouteResponse,
   RouteRequestPoint,
   RouteResult,
@@ -310,6 +315,7 @@ function readUrlInit() {
     timeMinutesHKT,
     dateStr,
     avoidStairs: p.get('sf') === '1',
+    rainMode: p.get('rain') === '1',
   };
 }
 
@@ -378,6 +384,7 @@ export function App() {
   const [tripEditorOpen, setTripEditorOpen] = useState(false);
   const [activeField, setActiveField] = useState<ActiveField>('destination');
   const [controlsOpen, setControlsOpen] = useState(false);
+  const [timeDrawerOpen, setTimeDrawerOpen] = useState(false);
   const [sheetCollapsed, setSheetCollapsed] = useState(false);
 
   const [showShadows, setShowShadows] = useState(true);
@@ -437,8 +444,12 @@ export function App() {
     () => urlInit?.dateStr || getTodayHktDateString(),
   );
   const [heatBoost, setHeatBoost] = useState<boolean>(false);
+  const [rainMode, setRainMode] = useState<boolean>(urlInit?.rainMode ?? false);
   const [avoidStairs, setAvoidStairs] = useState<boolean>(
     urlInit?.avoidStairs ?? false,
+  );
+  const [forecastSlots, setForecastSlots] = useState<DepartureForecastSlot[]>(
+    [],
   );
   const [playingSun, setPlayingSun] = useState<boolean>(false);
   const [focusedRoute, setFocusedRoute] = useState<FocusedRoute>('shaded');
@@ -633,6 +644,7 @@ export function App() {
           timeMinutesHKT,
           envMultiplier,
           avoidStairs,
+          rainMode,
           solar: {
             altitudeDeg: solar.altitudeDeg,
             azimuthDeg: solar.azimuthDeg,
@@ -649,6 +661,38 @@ export function App() {
             rawGraphRef.current = meta.graph;
             setGraph(showNetwork ? parseRoutingGraph(meta.graph) : null);
           }
+
+          // Compute Best Time to Leave forecast (Now, +30m, +60m, +90m) on the loaded engine
+          const offsets = [0, 30, 60, 90];
+          const slots = offsets.map((offsetMin) => {
+            const tMin = (timeMinutesHKT + offsetMin) % 1440;
+            const s = getSolarContext(tMin, dateStr, midLat, midLon);
+            return {
+              offsetMin,
+              timeMinutesHKT: tMin,
+              solar: { altitudeDeg: s.altitudeDeg, azimuthDeg: s.azimuthDeg },
+              envMultiplier: computeEnvMultiplier(s, weather, heatBoost),
+            };
+          });
+          client
+            .computeDepartureForecast(
+              {
+                origin: { lon: origin.lon, lat: origin.lat },
+                destination: { lon: destination.lon, lat: destination.lat },
+                shadePriority,
+                timeMinutesHKT,
+                envMultiplier,
+                avoidStairs,
+                rainMode,
+              },
+              slots,
+            )
+            .then((fc) => {
+              if (!cancelled) setForecastSlots(fc);
+            })
+            .catch(() => {
+              if (!cancelled) setForecastSlots([]);
+            });
         })
         .catch((err: unknown) => {
           if (!cancelled) {
@@ -673,6 +717,12 @@ export function App() {
     timeMinutesHKT,
     envMultiplier,
     avoidStairs,
+    rainMode,
+    dateStr,
+    midLat,
+    midLon,
+    weather,
+    heatBoost,
     solar.altitudeDeg,
     solar.azimuthDeg,
   ]);
@@ -742,6 +792,7 @@ export function App() {
     }
     setPickMode('none');
     setControlsOpen(false);
+    setTimeDrawerOpen(false);
     setGpsStatusMsg(null);
     setActiveField(field);
     setSearchText('');
@@ -750,7 +801,14 @@ export function App() {
 
   const toggleControls = () => {
     setTripEditorOpen(false);
+    setTimeDrawerOpen(false);
     setControlsOpen((v) => !v);
+  };
+
+  const toggleTimeDrawer = () => {
+    setTripEditorOpen(false);
+    setControlsOpen(false);
+    setTimeDrawerOpen((v) => !v);
   };
 
   const handleSelectPlace = (place: PlaceSuggestion) => {
@@ -854,6 +912,7 @@ export function App() {
       t: String(timeMinutesHKT),
       date: dateStr,
       ...(avoidStairs ? { sf: '1' } : {}),
+      ...(rainMode ? { rain: '1' } : {}),
     });
     const shareUrl = `${window.location.origin}${window.location.pathname}?${params.toString()}`;
     window.history.replaceState(null, '', `?${params.toString()}`);
@@ -903,7 +962,13 @@ export function App() {
       : 0;
 
   const activeFilterCount =
-    (avoidStairs ? 1 : 0) + (heatBoost ? 1 : 0) + (showNetwork ? 1 : 0);
+    (avoidStairs ? 1 : 0) +
+    (heatBoost ? 1 : 0) +
+    (rainMode ? 1 : 0) +
+    (showNetwork ? 1 : 0);
+
+  const primaryWarning = weather?.warnings[0] ?? null;
+  const showWeatherBanner = Boolean(primaryWarning || weather?.isRaining);
 
   const solarLabel = solar.isDaylight
     ? `${solar.altitudeDeg}° ${t.formatCompass(solar.azimuthCompass)}`
@@ -963,7 +1028,8 @@ export function App() {
       <aside className="wayfinder-shell" aria-label={t.appName}>
         {/* Top Zone: Brand Header + Trip Route Inputs + Inline Search Drawer */}
         <header className="wayfinder-top">
-          <div className="brand-bar">
+          {/* Desktop Brand Bar */}
+          <div className="brand-bar desktop-only">
             <div className="brand-identity">
               <BrandMark />
               <div className="brand-titles">
@@ -1012,9 +1078,88 @@ export function App() {
             </div>
           </div>
 
+          {/* Mobile Compact Single-Line Trip Bar */}
+          {!tripEditorOpen && (
+            <div className="compact-trip-bar mobile-only">
+              <button
+                type="button"
+                className="compact-trip-trigger"
+                onClick={() => openTripEditor('destination')}
+                title={`${originDisplay} → ${destDisplay}`}
+              >
+                <span className="track-node node-a compact-dot" aria-hidden="true" />
+                <span className="compact-trip-name">{originDisplay}</span>
+                <ArrowRight className="icon-2xs muted compact-arrow" aria-hidden="true" />
+                <span className="track-node node-b compact-dot" aria-hidden="true" />
+                <span className="compact-trip-name">{destDisplay}</span>
+              </button>
+
+              <div className="compact-bar-actions">
+                {isOffline && (
+                  <span className="offline-pill compact" title="Offline cached tiles active">
+                    <WifiOff className="icon-2xs" />
+                  </span>
+                )}
+                {weather && (
+                  <span className="compact-temp mono">{weather.tempC}°</span>
+                )}
+                <button
+                  type="button"
+                  className="util-btn sm"
+                  onClick={() => setLocale((l) => (l === 'en' ? 'zh-HK' : 'en'))}
+                  aria-label={t.ariaSwitchLang}
+                  title={t.ariaSwitchLang}
+                >
+                  {locale === 'en' ? '繁' : 'EN'}
+                </button>
+                <button
+                  type="button"
+                  className={`util-btn sm compact-opt-btn ${controlsOpen || activeFilterCount > 0 ? 'active' : ''}`}
+                  onClick={toggleControls}
+                  aria-label={t.ariaOptions}
+                  title={t.ariaOptions}
+                >
+                  <SlidersHorizontal className="icon-xs" />
+                  {activeFilterCount > 0 && (
+                    <span className="filter-dot">{activeFilterCount}</span>
+                  )}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {showWeatherBanner && (
+            <div
+              className={`weather-alert-banner ${primaryWarning?.severity === 'danger' ? 'danger' : weather?.isRaining ? 'rain' : 'warn'}`}
+              role="status"
+            >
+              <span className="weather-alert-icon">
+                {weather?.isRaining ? (
+                  <CloudRain className="icon-xs" />
+                ) : (
+                  <AlertTriangle className="icon-xs" />
+                )}
+              </span>
+              <span className="weather-alert-text">
+                {primaryWarning
+                  ? t.formatWarning(primaryWarning.code, primaryWarning.name)
+                  : t.rainBannerText(weather?.maxRainfallMm ?? 0)}
+              </span>
+              {weather?.isRaining && (
+                <button
+                  type="button"
+                  className={`weather-alert-btn ${rainMode ? 'active' : ''}`}
+                  onClick={() => setRainMode((v) => !v)}
+                >
+                  {rainMode ? t.stayDryActive : t.enableStayDry}
+                </button>
+              )}
+            </div>
+          )}
+
           {/* Connected Origin -> Destination Wayfinding Box */}
           {!tripEditorOpen ? (
-            <div className="route-inputs-card">
+            <div className="route-inputs-card desktop-only">
               <div className="route-track" aria-hidden="true">
                 <span className="track-node node-a" />
                 <span className="track-line" />
@@ -1426,34 +1571,74 @@ export function App() {
                     </button>
                   </div>
 
-                  {/* Human-Intent Shade Preference Modes (replaces raw A* weight slider) */}
-                  <div className="intent-row">
-                    <span className="intent-label">{t.routePreference}</span>
-                    <div
-                      className="intent-segmented"
-                      role="radiogroup"
-                      aria-label={t.ariaShadePriority}
-                    >
-                      {(
-                        [
-                          ['balanced', 1.2, t.balancedMode],
-                          ['shaded', 2.0, t.shadedMode],
-                          ['max', 3.0, t.maxAc],
-                        ] as const
-                      ).map(([id, val, label]) => (
-                        <button
-                          key={id}
-                          type="button"
-                          role="radio"
-                          aria-checked={shadeMode === id}
-                          className={`seg-btn ${shadeMode === id ? 'active' : ''}`}
-                          onClick={() => setShadePriority(val)}
-                        >
-                          {label}
-                        </button>
-                      ))}
+                  {/* Human-Intent Shade Preference Modes (desktop inline; mobile inside Options; hidden in Stay Dry mode) */}
+                  {!rainMode && (
+                    <div className="intent-row desktop-only">
+                      <span className="intent-label">{t.routePreference}</span>
+                      <div
+                        className="intent-segmented"
+                        role="radiogroup"
+                        aria-label={t.ariaShadePriority}
+                      >
+                        {(
+                          [
+                            ['balanced', 1.2, t.balancedMode],
+                            ['shaded', 2.0, t.shadedMode],
+                            ['max', 3.0, t.maxAc],
+                          ] as const
+                        ).map(([id, val, label]) => (
+                          <button
+                            key={id}
+                            type="button"
+                            role="radio"
+                            aria-checked={shadeMode === id}
+                            className={`seg-btn ${shadeMode === id ? 'active' : ''}`}
+                            onClick={() => setShadePriority(val)}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
                     </div>
-                  </div>
+                  )}
+
+                  {/* Best Time to Leave Forecast Strip (desktop inline; mobile inside Time drawer) */}
+                  {forecastSlots.length > 1 && (
+                    <div className="forecast-strip desktop-only">
+                      <span className="forecast-label">{t.bestTimeTitle}</span>
+                      <div className="forecast-chips">
+                        {forecastSlots.map((slot) => {
+                          const pct = rainMode
+                            ? slot.shelteredPct
+                            : slot.shadePct;
+                          const label =
+                            slot.offsetMin === 0
+                              ? t.leaveNow
+                              : t.leaveOffset(slot.offsetMin);
+                          return (
+                            <button
+                              key={slot.offsetMin}
+                              type="button"
+                              className={`forecast-chip ${slot.offsetMin === 0 ? 'current' : ''} ${slot.isBest ? 'best' : ''}`}
+                              onClick={() => {
+                                setPlayingSun(false);
+                                setTimeMinutesHKT(slot.timeMinutesHKT);
+                              }}
+                              title={`${formatMinutesAsTime(slot.timeMinutesHKT)} HKT · ${pct}%`}
+                            >
+                              <span className="fc-when">{label}</span>
+                              <span className="fc-time mono">
+                                {formatMinutesAsTime(slot.timeMinutesHKT)}
+                              </span>
+                              <span className="fc-pct mono">
+                                {pct}%{rainMode ? ` ${t.dryLabel}` : ''}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
 
                   {/* Primary Action Bar */}
                   <div className="action-bar">
@@ -1599,7 +1784,43 @@ export function App() {
 
             <div className="popover-section">
               <span className="section-kicker">{t.sectionRouting}</span>
+              {!rainMode && (
+                <div className="mobile-only popover-intent-wrap">
+                  <div
+                    className="intent-segmented full-width"
+                    role="radiogroup"
+                    aria-label={t.ariaShadePriority}
+                  >
+                    {(
+                      [
+                        ['balanced', 1.2, t.balancedMode],
+                        ['shaded', 2.0, t.shadedMode],
+                        ['max', 3.0, t.maxAc],
+                      ] as const
+                    ).map(([id, val, label]) => (
+                      <button
+                        key={id}
+                        type="button"
+                        role="radio"
+                        aria-checked={shadeMode === id}
+                        className={`seg-btn ${shadeMode === id ? 'active' : ''}`}
+                        onClick={() => setShadePriority(val)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               <div className="popover-row wrap">
+                <button
+                  type="button"
+                  className={`chip-toggle ${rainMode ? 'rain-active' : ''}`}
+                  onClick={() => setRainMode((v) => !v)}
+                >
+                  <CloudRain className="icon-xs" /> {t.rainMode}
+                </button>
+
                 <button
                   type="button"
                   className={`chip-toggle ${avoidStairs ? 'stepfree-active' : ''}`}
@@ -1608,7 +1829,7 @@ export function App() {
                   <Accessibility className="icon-xs" /> {t.stepFree}
                 </button>
 
-                {solar.isDaylight && (
+                {solar.isDaylight && !rainMode && (
                   <button
                     type="button"
                     className={`chip-toggle ${heatBoost ? 'heat-active' : ''}`}
@@ -1618,6 +1839,19 @@ export function App() {
                     {heatBoost ? t.heatActive(envMultiplier) : t.heatBoost}
                   </button>
                 )}
+
+                <button
+                  type="button"
+                  className="chip-toggle mobile-only"
+                  onClick={() => setTheme((th) => (th === 'light' ? 'dark' : 'light'))}
+                >
+                  {theme === 'light' ? (
+                    <Moon className="icon-xs" />
+                  ) : (
+                    <Sun className="icon-xs" />
+                  )}{' '}
+                  {theme === 'light' ? 'Dark' : 'Light'}
+                </button>
               </div>
             </div>
 
@@ -1672,8 +1906,98 @@ export function App() {
           </div>
         )}
 
+        {/* Mobile 1-Tap Unified Time & Forecast Drawer */}
+        {timeDrawerOpen && (
+          <div className="controls-popover time-drawer mobile-only" role="dialog" aria-label={t.bestTimeTitle}>
+            <div className="popover-header">
+              <span className="popover-title">{t.bestTimeTitle}</span>
+              <button
+                type="button"
+                className="util-btn sm"
+                onClick={() => setTimeDrawerOpen(false)}
+                aria-label={t.ariaClose}
+              >
+                <X className="icon-xs" />
+              </button>
+            </div>
+
+            {forecastSlots.length > 1 && (
+              <div className="forecast-chips">
+                {forecastSlots.map((slot) => {
+                  const pct = rainMode ? slot.shelteredPct : slot.shadePct;
+                  const label =
+                    slot.offsetMin === 0
+                      ? t.leaveNow
+                      : t.leaveOffset(slot.offsetMin);
+                  return (
+                    <button
+                      key={`mob-fc-${slot.offsetMin}`}
+                      type="button"
+                      className={`forecast-chip ${slot.offsetMin === 0 ? 'current' : ''} ${slot.isBest ? 'best' : ''}`}
+                      onClick={() => {
+                        setPlayingSun(false);
+                        setTimeMinutesHKT(slot.timeMinutesHKT);
+                      }}
+                    >
+                      <span className="fc-when">{label}</span>
+                      <span className="fc-time mono">
+                        {formatMinutesAsTime(slot.timeMinutesHKT)}
+                      </span>
+                      <span className="fc-pct mono">
+                        {pct}%{rainMode ? ` ${t.dryLabel}` : ''}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="drawer-solar-row">
+              <button
+                type="button"
+                className={`play-sun-btn ${playingSun ? 'playing' : ''}`}
+                onClick={() => setPlayingSun((v) => !v)}
+                aria-label={playingSun ? t.ariaPauseSun : t.ariaPlaySun}
+              >
+                {playingSun ? (
+                  <Pause className="icon-xs" />
+                ) : (
+                  <Play className="icon-xs" />
+                )}
+              </button>
+              <button
+                type="button"
+                className="solar-time-btn mono"
+                onClick={() => {
+                  setPlayingSun(false);
+                  setTimeMinutesHKT(getCurrentHktMinutes());
+                }}
+              >
+                {formatMinutesAsTime(timeMinutesHKT)}
+              </button>
+              <input
+                type="range"
+                className="sun-range"
+                min={7 * 60}
+                max={23 * 60 + 30}
+                step={15}
+                value={Math.max(
+                  7 * 60,
+                  Math.min(23 * 60 + 30, timeMinutesHKT),
+                )}
+                onChange={(e) => {
+                  setPlayingSun(false);
+                  setTimeMinutesHKT(Number(e.target.value));
+                }}
+                aria-label={t.ariaTimeOfDay}
+              />
+            </div>
+          </div>
+        )}
+
         <div className="solar-bar-row">
-          <div className="solar-pill">
+          {/* Desktop Full Solar Pill */}
+          <div className="solar-pill desktop-only">
             <button
               type="button"
               className={`play-sun-btn ${playingSun ? 'playing' : ''}`}
@@ -1750,6 +2074,24 @@ export function App() {
               )}
             </button>
           </div>
+
+          {/* Mobile Compact Time Pill (hidden when Stay Dry is active) */}
+          {!rainMode && (
+            <button
+              type="button"
+              className={`time-pill-trigger mobile-only ${timeDrawerOpen ? 'active' : ''}`}
+              onClick={toggleTimeDrawer}
+              aria-label={t.bestTimeTitle}
+            >
+              <Clock className="icon-xs" />
+              <span className="mono">{formatMinutesAsTime(timeMinutesHKT)}</span>
+              {timeDrawerOpen ? (
+                <ChevronDown className="icon-2xs" />
+              ) : (
+                <ChevronUp className="icon-2xs" />
+              )}
+            </button>
+          )}
 
           <button
             type="button"

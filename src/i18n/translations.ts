@@ -60,6 +60,16 @@ export interface Translations {
   shadows3d: string;
   heatBoost: string;
   heatActive: (mult: number) => string;
+  rainMode: string;
+  rainBannerText: (mm: number) => string;
+  enableStayDry: string;
+  stayDryActive: string;
+  bestTimeTitle: string;
+  leaveNow: string;
+  leaveOffset: (mins: number) => string;
+  bestTag: string;
+  dryLabel: string;
+  formatWarning: (code: string, fallback: string) => string;
   stepFree: string;
   network: string;
   allLevels: string;
@@ -183,6 +193,17 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     shadows3d: '3D Shadows',
     heatBoost: 'Heat Boost',
     heatActive: (m) => `Heat ${m}×`,
+    rainMode: 'Stay Dry',
+    rainBannerText: (mm) =>
+      mm > 0 ? `Rain detected (up to ${mm} mm)` : 'Active rain or storm warning',
+    enableStayDry: 'Stay Dry',
+    stayDryActive: 'Stay Dry On',
+    bestTimeTitle: 'Best time to leave',
+    leaveNow: 'Now',
+    leaveOffset: (m) => `+${m}m`,
+    bestTag: 'Best',
+    dryLabel: 'dry',
+    formatWarning: (_code, fallback) => fallback,
     stepFree: 'Step-Free',
     network: 'Walkways',
     allLevels: 'All',
@@ -284,6 +305,36 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     shadows3d: '3D 陰影',
     heatBoost: '避曬加強',
     heatActive: (m) => `避曬 ${m}×`,
+    rainMode: '避雨模式',
+    rainBannerText: (mm) =>
+      mm > 0 ? `偵測到降雨（最高 ${mm} 毫米）` : '現正生效暴雨或雷暴警告',
+    enableStayDry: '開啟避雨',
+    stayDryActive: '避雨已開',
+    bestTimeTitle: '最佳出發時間',
+    leaveNow: '現在',
+    leaveOffset: (m) => `+${m}分`,
+    bestTag: '最佳',
+    dryLabel: '有蓋',
+    formatWarning: (code, fallback) => {
+      const map: Record<string, string> = {
+        WHOT: '酷熱天氣警告',
+        WCOLD: '寒冷天氣警告',
+        WFROST: '霜凍警告',
+        WTS: '雷暴警告',
+        WRAINA: '黃色暴雨警告',
+        WRAINR: '紅色暴雨警告',
+        WRAINB: '黑色暴雨警告',
+        TC1: '一號戒備信號',
+        TC3: '三號強風信號',
+        TC8NE: '八號東北烈風信號',
+        TC8SE: '八號東南烈風信號',
+        TC8NW: '八號西北烈風信號',
+        TC8SW: '八號西南烈風信號',
+        TC9: '九號烈風或暴風風力增強信號',
+        TC10: '十號颶風信號',
+      };
+      return map[code] ?? fallback;
+    },
     stepFree: '無障礙（免樓梯）',
     network: '行人網絡',
     allLevels: '全部',

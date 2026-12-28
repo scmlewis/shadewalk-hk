@@ -18,11 +18,22 @@ export interface RouteQuery {
   envMultiplier?: number;
   /** Accessibility mode: skip `stairs` edges, routing via ramps/escalators/lifts. */
   avoidStairs?: boolean;
+  /** Rain / Stay Dry mode: ignore building shadows and heavily favor indoor & covered paths. */
+  rainMode?: boolean;
   /** Phase 2 solar position for 3D building shadow raycasting. */
   solar?: {
     altitudeDeg: number;
     azimuthDeg: number;
   };
+}
+
+export interface DepartureForecastSlot {
+  offsetMin: number;
+  timeMinutesHKT: number;
+  shadePct: number;
+  shelteredPct: number;
+  durationMin: number;
+  isBest: boolean;
 }
 
 export interface RouteSegment {
