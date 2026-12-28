@@ -32,7 +32,14 @@ export interface Translations {
   roof: string;
   shade: string;
   fast: string;
+  balancedMode: string;
+  shadedMode: string;
   maxAc: string;
+  sectionSeason: string;
+  sectionRouting: string;
+  sectionLayers: string;
+  routePreference: string;
+  moreOptions: string;
   stepsBtn: (count: number) => string;
   share: string;
   copied: string;
@@ -65,6 +72,7 @@ export interface Translations {
   stepExposed: (lvl: string) => string;
   pinnedAt: (lat: number, lon: number) => string;
   nightLabel: string;
+  previewSun: string;
   recentPlaces: string;
   startWalk: string;
   stopWalk: string;
@@ -138,7 +146,14 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     roof: 'Roof',
     shade: 'Shade',
     fast: 'Faster',
-    maxAc: 'Max shade',
+    balancedMode: 'Balanced',
+    shadedMode: 'Shaded',
+    maxAc: 'Max AC',
+    sectionSeason: 'Season & Date',
+    sectionRouting: 'Routing Preferences',
+    sectionLayers: 'Map Layers',
+    routePreference: 'Shade preference',
+    moreOptions: 'Options',
     stepsBtn: (n) => `Steps (${n})`,
     share: 'Share route',
     copied: 'Link copied',
@@ -180,6 +195,7 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     stepExposed: (lvl) => `Sunlit street (${lvl})`,
     pinnedAt: (lat, lon) => `Pinned (${lat.toFixed(3)}, ${lon.toFixed(3)})`,
     nightLabel: 'Night',
+    previewSun: 'Preview 2 PM',
     recentPlaces: 'Recent',
     startWalk: 'Walk',
     stopWalk: 'Stop',
@@ -232,7 +248,14 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     roof: '有蓋',
     shade: '陰影',
     fast: '求快',
-    maxAc: '最避曬',
+    balancedMode: '均衡',
+    shadedMode: '避曬',
+    maxAc: '最多冷氣',
+    sectionSeason: '季節與日期',
+    sectionRouting: '路線偏好',
+    sectionLayers: '地圖圖層',
+    routePreference: '避曬程度',
+    moreOptions: '選項',
     stepsBtn: (n) => `步程 (${n})`,
     share: '分享路線',
     copied: '已複製連結',
@@ -273,6 +296,7 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     stepExposed: (lvl) => `露天街道（${lvl}）`,
     pinnedAt: (lat, lon) => `自選地點（${lat.toFixed(3)}, ${lon.toFixed(3)}）`,
     nightLabel: '夜間',
+    previewSun: '預覽 14:00',
     recentPlaces: '最近地點',
     startWalk: '開始行',
     stopWalk: '停止',

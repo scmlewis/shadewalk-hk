@@ -1,14 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Accessibility,
-  ArrowRight,
   ArrowUpDown,
   Building2,
   Calendar,
   Check,
   ChevronDown,
   ChevronUp,
-  Clock,
   Crosshair,
   Eye,
   EyeOff,
@@ -315,6 +313,30 @@ function readUrlInit() {
   };
 }
 
+function BrandMark() {
+  return (
+    <svg
+      className="brand-mark"
+      viewBox="0 0 28 28"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+    >
+      <rect width="28" height="28" rx="8" fill="currentColor" fillOpacity="0.1" />
+      <circle cx="19.5" cy="8.5" r="3" fill="var(--c-sun)" />
+      <path
+        d="M7 20V10.5L13.5 7V20H7Z"
+        fill="currentColor"
+      />
+      <path
+        d="M13.5 13.5L21 17.5V20H13.5V13.5Z"
+        fill="var(--c-shade)"
+        fillOpacity="0.55"
+      />
+    </svg>
+  );
+}
+
 function CategoryIcon({ category }: { category?: PoiCategory }) {
   switch (category) {
     case 'mtr':
@@ -404,12 +426,12 @@ export function App() {
       ? urlInit.shadePriority
       : 2.0,
   );
-  const [timeMinutesHKT, setTimeMinutesHKT] = useState<number>(
+  const [timeMinutesHKT, setTimeMinutesHKT] = useState<number>(() =>
     urlInit?.timeMinutesHKT !== null &&
-      urlInit?.timeMinutesHKT !== undefined &&
-      !Number.isNaN(urlInit.timeMinutesHKT)
+    urlInit?.timeMinutesHKT !== undefined &&
+    !Number.isNaN(urlInit.timeMinutesHKT)
       ? urlInit.timeMinutesHKT
-      : 14 * 60,
+      : getCurrentHktMinutes(),
   );
   const [dateStr, setDateStr] = useState<string>(
     () => urlInit?.dateStr || getTodayHktDateString(),
@@ -887,6 +909,9 @@ export function App() {
     ? `${solar.altitudeDeg}° ${t.formatCompass(solar.azimuthCompass)}`
     : t.nightLabel;
 
+  const shadeMode: 'balanced' | 'shaded' | 'max' =
+    shadePriority >= 2.6 ? 'max' : shadePriority <= 1.5 ? 'balanced' : 'shaded';
+
   const seasonLabel = (id: string): string => {
     if (id === 'today') return t.today;
     if (id === 'summer') return t.summerSolstice;
@@ -915,439 +940,307 @@ export function App() {
         onMapPick={handleMapPick}
       />
 
-      {/* Unified Top Trip Bar: Single source of truth for From -> To & Controls */}
-      <header className="top-bar">
-        <div className="top-search-bar">
+      {/* Map Pick Banner (floating top-center over map canvas) */}
+      {pickMode !== 'none' && (
+        <div className="pick-banner" role="status">
+          <MapPin className="icon-xs" />
+          <span>
+            {pickMode === 'origin'
+              ? t.tapMapPromptOrigin
+              : t.tapMapPromptDest}
+          </span>
           <button
             type="button"
-            className="trip-pill-trigger"
-            onClick={() => openTripEditor('destination')}
-            title={`${originDisplay} → ${destDisplay}`}
+            className="pick-cancel"
+            onClick={() => setPickMode('none')}
           >
-            <span className="dot dot-a">A</span>
-            <span className="trip-name">{originDisplay}</span>
-            <ArrowRight className="icon-xs muted trip-arrow" />
-            <span className="dot dot-b">B</span>
-            <span className="trip-name">{destDisplay}</span>
-          </button>
-
-          {isOffline && (
-            <span className="offline-pill" title="Offline cached tiles active">
-              <WifiOff className="icon-xs" />
-              <span className="hide-xs">{t.offlineBadge}</span>
-            </span>
-          )}
-
-          <button
-            type="button"
-            className="lang-btn"
-            onClick={() => setLocale((l) => (l === 'en' ? 'zh-HK' : 'en'))}
-            aria-label={t.ariaSwitchLang}
-            title={t.ariaSwitchLang}
-          >
-            {locale === 'en' ? '繁' : 'EN'}
-          </button>
-
-          <button
-            type="button"
-            className={`icon-action-btn ${controlsOpen || activeFilterCount > 0 ? 'active' : ''}`}
-            onClick={toggleControls}
-            aria-label={t.ariaOptions}
-            title={`${weather ? `${weather.tempC}°C · ` : ''}${solarLabel}`}
-          >
-            <SlidersHorizontal className="icon-xs" />
-            {activeFilterCount > 0 && (
-              <span className="filter-dot">{activeFilterCount}</span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            className="icon-action-btn"
-            onClick={() => setTheme((th) => (th === 'light' ? 'dark' : 'light'))}
-            aria-label={t.ariaDarkMode}
-            title={t.ariaDarkMode}
-          >
-            {theme === 'light' ? (
-              <Moon className="icon-xs" />
-            ) : (
-              <Sun className="icon-xs" />
-            )}
+            {t.cancel}
           </button>
         </div>
+      )}
 
-        {/* Unified From / To Editor + My Location + Categorized HK Directory */}
-        {tripEditorOpen && (
-          <div className="trip-drawer">
-            <div className="trip-fields-wrap">
-              <div className="trip-fields">
-                <div
-                  className={`trip-field-row ${activeField === 'origin' ? 'focused' : ''}`}
-                  onClick={() => {
-                    setActiveField('origin');
-                    setSearchText('');
-                  }}
-                >
-                  <span className="dot dot-a">A</span>
-                  <span className="field-tag">{t.fromLabel}</span>
-                  {activeField === 'origin' ? (
-                    <input
-                      type="text"
-                      autoFocus
-                      value={searchText}
-                      onChange={(e) => setSearchText(e.target.value)}
-                      placeholder={t.searchFromPlaceholder}
-                    />
-                  ) : (
-                    <span className="field-value">{originDisplay}</span>
-                  )}
-                </div>
-
-                <div
-                  className={`trip-field-row ${activeField === 'destination' ? 'focused' : ''}`}
-                  onClick={() => {
-                    setActiveField('destination');
-                    setSearchText('');
-                  }}
-                >
-                  <span className="dot dot-b">B</span>
-                  <span className="field-tag">{t.toLabel}</span>
-                  {activeField === 'destination' ? (
-                    <input
-                      type="text"
-                      autoFocus
-                      value={searchText}
-                      onChange={(e) => setSearchText(e.target.value)}
-                      placeholder={t.searchToPlaceholder}
-                    />
-                  ) : (
-                    <span className="field-value">{destDisplay}</span>
-                  )}
-                </div>
-              </div>
-
-              <div className="trip-side-btns">
-                <button
-                  type="button"
-                  className="icon-close"
-                  onClick={handleSwap}
-                  aria-label={t.ariaSwap}
-                  title={t.ariaSwap}
-                >
-                  <ArrowUpDown className="icon-xs" />
-                </button>
-                <button
-                  type="button"
-                  className="icon-close"
-                  onClick={() => setTripEditorOpen(false)}
-                  aria-label={t.ariaClose}
-                  title={t.ariaClose}
-                >
-                  <X className="icon-sm" />
-                </button>
+      {/* Responsive Wayfinder Shell: Unified Left Rail on Desktop, Split Top Bar + Bottom Sheet on Mobile */}
+      <aside className="wayfinder-shell" aria-label={t.appName}>
+        {/* Top Zone: Brand Header + Trip Route Inputs + Inline Search Drawer */}
+        <header className="wayfinder-top">
+          <div className="brand-bar">
+            <div className="brand-identity">
+              <BrandMark />
+              <div className="brand-titles">
+                <span className="brand-name">{t.appName}</span>
+                {weather && (
+                  <span className="brand-weather mono">
+                    <Thermometer className="icon-2xs" />
+                    {weather.tempC}°C
+                    {weather.uvIndex !== null ? ` · UV ${weather.uvIndex}` : ''}
+                  </span>
+                )}
               </div>
             </div>
 
-            {/* Quick Location Actions: My Location + Drop Pin */}
-            <div className="quick-loc-row">
-              <button
-                type="button"
-                className="quick-loc-btn primary"
-                onClick={() => fetchGpsLocation(activeField)}
-                disabled={locating}
-              >
-                <Crosshair className={`icon-xs ${locating ? 'spin' : ''}`} />
-                <span>{locating ? t.locatingGps : t.useMyLocation}</span>
-              </button>
-              <button
-                type="button"
-                className="quick-loc-btn"
-                onClick={() => {
-                  setPickMode(activeField);
-                  setTripEditorOpen(false);
-                }}
-              >
-                <MapPin className="icon-xs" />
-                <span>{t.dropPinOnMap}</span>
-              </button>
-            </div>
-
-            {gpsStatusMsg && <div className="gps-notice">{gpsStatusMsg}</div>}
-
-            {/* Recent Places (1-tap commute recall) */}
-            {!searchText.trim() && recentPlaces.length > 0 && (
-              <div className="recent-strip">
-                <span className="recent-label">
-                  <History className="icon-xs" /> {t.recentPlaces}
+            <div className="brand-actions">
+              {isOffline && (
+                <span className="offline-pill" title="Offline cached tiles active">
+                  <WifiOff className="icon-xs" />
+                  <span className="hide-xs">{t.offlineBadge}</span>
                 </span>
-                <div className="recent-chips">
-                  {recentPlaces.map((rp) => (
+              )}
+
+              <button
+                type="button"
+                className="util-btn"
+                onClick={() => setLocale((l) => (l === 'en' ? 'zh-HK' : 'en'))}
+                aria-label={t.ariaSwitchLang}
+                title={t.ariaSwitchLang}
+              >
+                {locale === 'en' ? '繁' : 'EN'}
+              </button>
+
+              <button
+                type="button"
+                className="util-btn"
+                onClick={() => setTheme((th) => (th === 'light' ? 'dark' : 'light'))}
+                aria-label={t.ariaDarkMode}
+                title={t.ariaDarkMode}
+              >
+                {theme === 'light' ? (
+                  <Moon className="icon-xs" />
+                ) : (
+                  <Sun className="icon-xs" />
+                )}
+              </button>
+            </div>
+          </div>
+
+          {/* Connected Origin -> Destination Wayfinding Box */}
+          {!tripEditorOpen ? (
+            <div className="route-inputs-card">
+              <div className="route-track" aria-hidden="true">
+                <span className="track-node node-a" />
+                <span className="track-line" />
+                <span className="track-node node-b" />
+              </div>
+
+              <div className="route-endpoints">
+                <button
+                  type="button"
+                  className="endpoint-btn"
+                  onClick={() => openTripEditor('origin')}
+                  title={originDisplay}
+                >
+                  <span className="endpoint-kicker">{t.fromLabel}</span>
+                  <span className="endpoint-name">{originDisplay}</span>
+                </button>
+                <div className="endpoint-divider" />
+                <button
+                  type="button"
+                  className="endpoint-btn"
+                  onClick={() => openTripEditor('destination')}
+                  title={destDisplay}
+                >
+                  <span className="endpoint-kicker">{t.toLabel}</span>
+                  <span className="endpoint-name">{destDisplay}</span>
+                </button>
+              </div>
+
+              <button
+                type="button"
+                className="swap-btn"
+                onClick={handleSwap}
+                aria-label={t.ariaSwap}
+                title={t.ariaSwap}
+              >
+                <ArrowUpDown className="icon-xs" />
+              </button>
+            </div>
+          ) : (
+            <div className="trip-drawer">
+              <div className="trip-fields-wrap">
+                <div className="route-track" aria-hidden="true">
+                  <span className="track-node node-a" />
+                  <span className="track-line" />
+                  <span className="track-node node-b" />
+                </div>
+
+                <div className="trip-fields">
+                  <div
+                    className={`trip-field-row ${activeField === 'origin' ? 'focused' : ''}`}
+                    onClick={() => {
+                      setActiveField('origin');
+                      setSearchText('');
+                    }}
+                  >
+                    <span className="field-tag">{t.fromLabel}</span>
+                    {activeField === 'origin' ? (
+                      <input
+                        type="text"
+                        autoFocus
+                        value={searchText}
+                        onChange={(e) => setSearchText(e.target.value)}
+                        placeholder={t.searchFromPlaceholder}
+                      />
+                    ) : (
+                      <span className="field-value">{originDisplay}</span>
+                    )}
+                  </div>
+
+                  <div
+                    className={`trip-field-row ${activeField === 'destination' ? 'focused' : ''}`}
+                    onClick={() => {
+                      setActiveField('destination');
+                      setSearchText('');
+                    }}
+                  >
+                    <span className="field-tag">{t.toLabel}</span>
+                    {activeField === 'destination' ? (
+                      <input
+                        type="text"
+                        autoFocus
+                        value={searchText}
+                        onChange={(e) => setSearchText(e.target.value)}
+                        placeholder={t.searchToPlaceholder}
+                      />
+                    ) : (
+                      <span className="field-value">{destDisplay}</span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="trip-side-btns">
+                  <button
+                    type="button"
+                    className="util-btn"
+                    onClick={handleSwap}
+                    aria-label={t.ariaSwap}
+                    title={t.ariaSwap}
+                  >
+                    <ArrowUpDown className="icon-xs" />
+                  </button>
+                  <button
+                    type="button"
+                    className="util-btn"
+                    onClick={() => setTripEditorOpen(false)}
+                    aria-label={t.ariaClose}
+                    title={t.ariaClose}
+                  >
+                    <X className="icon-sm" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Quick Location Actions: My Location + Drop Pin */}
+              <div className="quick-loc-row">
+                <button
+                  type="button"
+                  className="quick-loc-btn primary"
+                  onClick={() => fetchGpsLocation(activeField)}
+                  disabled={locating}
+                >
+                  <Crosshair className={`icon-xs ${locating ? 'spin' : ''}`} />
+                  <span>{locating ? t.locatingGps : t.useMyLocation}</span>
+                </button>
+                <button
+                  type="button"
+                  className="quick-loc-btn"
+                  onClick={() => {
+                    setPickMode(activeField);
+                    setTripEditorOpen(false);
+                  }}
+                >
+                  <MapPin className="icon-xs" />
+                  <span>{t.dropPinOnMap}</span>
+                </button>
+              </div>
+
+              {gpsStatusMsg && <div className="gps-notice">{gpsStatusMsg}</div>}
+
+              {/* Recent Places (1-tap commute recall) */}
+              {!searchText.trim() && recentPlaces.length > 0 && (
+                <div className="recent-strip">
+                  <span className="recent-label">
+                    <History className="icon-2xs" /> {t.recentPlaces}
+                  </span>
+                  <div className="recent-chips">
+                    {recentPlaces.map((rp) => (
+                      <button
+                        key={`rec-${rp.id}`}
+                        type="button"
+                        className="recent-chip"
+                        onClick={() => handleSelectPlace(rp)}
+                      >
+                        {rp.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Categorized Hong Kong Directory Tabs (when not typing) */}
+              {!searchText.trim() && (
+                <div className="region-tabs" role="tablist">
+                  {(
+                    [
+                      ['all', t.regionAll],
+                      ['hki', t.regionHkIsland],
+                      ['kln', t.regionKowloon],
+                      ['nt', t.regionNewTerritories],
+                    ] as const
+                  ).map(([rid, label]) => (
                     <button
-                      key={`rec-${rp.id}`}
+                      key={rid}
                       type="button"
-                      className="recent-chip"
-                      onClick={() => handleSelectPlace(rp)}
+                      role="tab"
+                      aria-selected={dirRegion === rid}
+                      className={`seg-btn ${dirRegion === rid ? 'active' : ''}`}
+                      onClick={() => setDirRegion(rid)}
                     >
-                      {rp.name}
+                      {label}
                     </button>
                   ))}
                 </div>
-              </div>
-            )}
-
-            {/* Categorized Hong Kong Directory Tabs (when not typing) */}
-            {!searchText.trim() && (
-              <div className="region-tabs" role="tablist">
-                {(
-                  [
-                    ['all', t.regionAll],
-                    ['hki', t.regionHkIsland],
-                    ['kln', t.regionKowloon],
-                    ['nt', t.regionNewTerritories],
-                  ] as const
-                ).map(([rid, label]) => (
-                  <button
-                    key={rid}
-                    type="button"
-                    role="tab"
-                    aria-selected={dirRegion === rid}
-                    className={`pill-btn ${dirRegion === rid ? 'active' : ''}`}
-                    onClick={() => setDirRegion(rid)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            )}
-
-            <div className="suggestion-list">
-              {!searching && suggestions.length === 0 && (
-                <div className="suggestion-empty">{t.noSearchResults}</div>
               )}
-              {suggestions.map((place) => (
-                <button
-                  key={place.id}
-                  type="button"
-                  className="suggestion-item"
-                  onClick={() => handleSelectPlace(place)}
-                >
-                  <span className="suggestion-icon-wrap">
-                    <CategoryIcon category={place.category} />
-                  </span>
-                  <span className="suggestion-text">
-                    <span className="suggestion-name">{place.name}</span>
-                    <span className="suggestion-sub">{place.sublabel}</span>
-                  </span>
-                  {place.distanceM !== undefined && (
-                    <span className="suggestion-dist mono">
-                      {t.formatDistance(place.distanceM)}
+
+              <div className="suggestion-list">
+                {!searching && suggestions.length === 0 && (
+                  <div className="suggestion-empty">{t.noSearchResults}</div>
+                )}
+                {suggestions.map((place) => (
+                  <button
+                    key={place.id}
+                    type="button"
+                    className="suggestion-item"
+                    onClick={() => handleSelectPlace(place)}
+                  >
+                    <span className="suggestion-icon-wrap">
+                      <CategoryIcon category={place.category} />
                     </span>
-                  )}
-                </button>
-              ))}
-              {searching && (
-                <div className="suggestion-footer-loading">
-                  <Search className="icon-xs" /> {t.searchingAddresses}
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* Collapsible Sun / Time / Layer Options Popover */}
-        {controlsOpen && (
-          <div className="controls-popover">
-            <div className="popover-status">
-              {weather && (
-                <span className="status-chip">
-                  <Thermometer className="icon-xs" />
-                  {weather.tempC}°C
-                  {weather.uvIndex !== null ? ` · UV ${weather.uvIndex}` : ''}
-                </span>
-              )}
-              <span className="status-chip sun-chip">
-                {solar.isDaylight ? (
-                  <Sun className="icon-xs" />
-                ) : (
-                  <Moon className="icon-xs" />
-                )}
-                {solarLabel}
-              </span>
-            </div>
-
-            <div className="popover-row">
-              <button
-                type="button"
-                className={`play-sun-btn ${playingSun ? 'playing' : ''}`}
-                onClick={() => setPlayingSun((v) => !v)}
-                aria-label={playingSun ? t.ariaPauseSun : t.ariaPlaySun}
-                title={playingSun ? t.ariaPauseSun : t.ariaPlaySun}
-              >
-                {playingSun ? (
-                  <Pause className="icon-xs" />
-                ) : (
-                  <Play className="icon-xs" />
-                )}
-              </button>
-              <Clock className="icon-xs muted" />
-              <strong className="time-readout">
-                {formatMinutesAsTime(timeMinutesHKT)}
-              </strong>
-              <input
-                type="range"
-                className="flex-range"
-                min={7 * 60}
-                max={23 * 60 + 30}
-                step={15}
-                value={Math.max(
-                  7 * 60,
-                  Math.min(23 * 60 + 30, timeMinutesHKT),
-                )}
-                onChange={(e) => {
-                  setPlayingSun(false);
-                  setTimeMinutesHKT(Number(e.target.value));
-                }}
-                aria-label={t.ariaTimeOfDay}
-              />
-              <button
-                type="button"
-                className="pill-btn"
-                onClick={() => {
-                  setPlayingSun(false);
-                  setTimeMinutesHKT(getCurrentHktMinutes());
-                }}
-              >
-                {t.now}
-              </button>
-            </div>
-
-            <div className="popover-row wrap">
-              <Calendar className="icon-xs muted" />
-              {seasonPresets.map((preset) => (
-                <button
-                  key={preset.id}
-                  type="button"
-                  className={`pill-btn ${dateStr === preset.dateStr ? 'active' : ''}`}
-                  onClick={() => setDateStr(preset.dateStr)}
-                >
-                  {seasonLabel(preset.id)}
-                </button>
-              ))}
-              <input
-                type="date"
-                className="date-input"
-                value={dateStr}
-                onChange={(e) => e.target.value && setDateStr(e.target.value)}
-                aria-label={t.ariaCustomDate}
-              />
-            </div>
-
-            <div className="popover-row wrap">
-              <button
-                type="button"
-                className={`chip-toggle ${showShadows ? 'active' : ''}`}
-                onClick={() => setShowShadows((v) => !v)}
-              >
-                <Building2 className="icon-xs" /> {t.shadows3d}
-              </button>
-
-              {solar.isDaylight && (
-                <button
-                  type="button"
-                  className={`chip-toggle ${heatBoost ? 'heat-active' : ''}`}
-                  onClick={() => setHeatBoost((v) => !v)}
-                >
-                  <Flame className="icon-xs" />{' '}
-                  {heatBoost ? t.heatActive(envMultiplier) : t.heatBoost}
-                </button>
-              )}
-
-              <button
-                type="button"
-                className={`chip-toggle ${avoidStairs ? 'stepfree-active' : ''}`}
-                onClick={() => setAvoidStairs((v) => !v)}
-              >
-                <Accessibility className="icon-xs" /> {t.stepFree}
-              </button>
-
-              <button
-                type="button"
-                className={`chip-toggle ${showNetwork ? 'active' : ''}`}
-                onClick={() => setShowNetwork((v) => !v)}
-              >
-                {showNetwork ? (
-                  <Eye className="icon-xs" />
-                ) : (
-                  <EyeOff className="icon-xs" />
-                )}{' '}
-                {t.network}
-              </button>
-            </div>
-
-            {showNetwork && graph && (
-              <div className="popover-row wrap">
-                <Layers className="icon-xs muted" />
-                <button
-                  type="button"
-                  className={`pill-btn ${levelFilter === 'all' ? 'active' : ''}`}
-                  onClick={() => setLevelFilter('all')}
-                >
-                  {t.allLevels}
-                </button>
-                {graph.levels.map((lvl) => (
-                  <button
-                    key={lvl}
-                    type="button"
-                    className={`pill-btn ${levelFilter === lvl ? 'active' : ''}`}
-                    onClick={() => setLevelFilter(lvl)}
-                  >
-                    {t.formatFloor(lvl)}
+                    <span className="suggestion-text">
+                      <span className="suggestion-name">{place.name}</span>
+                      <span className="suggestion-sub">{place.sublabel}</span>
+                    </span>
+                    {place.distanceM !== undefined && (
+                      <span className="suggestion-dist mono">
+                        {t.formatDistance(place.distanceM)}
+                      </span>
+                    )}
                   </button>
                 ))}
+                {searching && (
+                  <div className="suggestion-footer-loading">
+                    <Search className="icon-xs" /> {t.searchingAddresses}
+                  </div>
+                )}
               </div>
-            )}
-          </div>
-        )}
+            </div>
+          )}
+        </header>
 
-        {pickMode !== 'none' && (
-          <div className="pick-banner">
-            <MapPin className="icon-xs" />
-            <span>
-              {pickMode === 'origin'
-                ? t.tapMapPromptOrigin
-                : t.tapMapPromptDest}
-            </span>
-            <button
-              type="button"
-              className="pick-cancel"
-              onClick={() => setPickMode('none')}
-            >
-              {t.cancel}
-            </button>
-          </div>
-        )}
-      </header>
-
-      {/* Streamlined Bottom Dock: Route Comparison & Directions Only (Zero duplicate A/B blocks!) */}
-      <div className="bottom-dock">
-        <div className="dock-actions">
-          <button
-            type="button"
-            className="locate-fab"
-            onClick={() => fetchGpsLocation()}
-            disabled={locating}
-            aria-label={t.myLocation}
-            title={t.myLocation}
-          >
-            <LocateFixed className={`icon-md ${locating ? 'spin' : ''}`} />
-          </button>
-        </div>
-
-        <section className="bottom-sheet">
+        {/* Bottom Zone (Mobile Sheet / Desktop Lower Rail): Route Decision Deck */}
+        <section className="route-sheet" aria-label={t.shadedRoute}>
           {error && <div className="error-banner">{error}</div>}
 
           <div className="route-panel">
-            {/* Collapse / Peek Handle */}
+            {/* Mobile-only Collapse / Peek Handle */}
             <button
               type="button"
               className="sheet-handle-btn"
@@ -1366,19 +1259,17 @@ export function App() {
                   className="peek-summary"
                   onClick={() => setSheetCollapsed(false)}
                 >
-                  <span>
-                    {t.peekSummary(
-                      shaded.durationMin,
-                      shaded.distanceM,
-                      shaded.cover.totalShadePct,
-                      baseline.cover.totalShadePct,
-                    )}
-                  </span>
+                  <div className="peek-left">
+                    <strong className="mono">{shaded.durationMin} {t.minUnit}</strong>
+                    <span className="peek-sep">·</span>
+                    <span className="peek-shade mono">{shaded.cover.totalShadePct}% {t.shade}</span>
+                  </div>
                   <ChevronUp className="icon-sm muted" />
                 </button>
               ) : (
                 <>
-                  <div className="headline-row">
+                  {/* Tradeoff Insight Banner */}
+                  <div className="insight-row">
                     <div className="tradeoff-headline">
                       {liveRemaining ? (
                         <strong className="live-walk-text">
@@ -1401,58 +1292,9 @@ export function App() {
                         )
                       )}
                     </div>
-
-                    <div className="inline-tools">
-                      <button
-                        type="button"
-                        className={`mini-action-btn ${walkingLive ? 'walk-live' : ''}`}
-                        onClick={() => setWalkingLive((v) => !v)}
-                        title={walkingLive ? t.stopWalk : t.startWalk}
-                      >
-                        {walkingLive ? (
-                          <>
-                            <Square className="icon-xs" /> {t.stopWalk}
-                          </>
-                        ) : (
-                          <>
-                            <Navigation className="icon-xs" /> {t.startWalk}
-                          </>
-                        )}
-                      </button>
-                      {groupedSteps.length > 0 && (
-                        <button
-                          type="button"
-                          className="mini-action-btn"
-                          onClick={() => {
-                            setShowSteps((v) => {
-                              if (v) setSelectedStepId(null);
-                              return !v;
-                            });
-                          }}
-                        >
-                          {t.stepsBtn(groupedSteps.length)}
-                          {showSteps ? (
-                            <ChevronDown className="icon-xs" />
-                          ) : (
-                            <ChevronUp className="icon-xs" />
-                          )}
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        className="mini-action-btn"
-                        onClick={handleShareRoute}
-                        title={t.share}
-                      >
-                        {copiedShare ? (
-                          <Check className="icon-xs" />
-                        ) : (
-                          <Share2 className="icon-xs" />
-                        )}
-                      </button>
-                    </div>
                   </div>
 
+                  {/* Hero Route Comparison Cards */}
                   <div className="compare-grid">
                     <button
                       type="button"
@@ -1465,15 +1307,17 @@ export function App() {
                           {t.formatDistance(shaded.distanceM)}
                         </span>
                       </div>
-                      <div className="compare-metric">
-                        <strong className="mono">
-                          {shaded.durationMin}{' '}
+
+                      <div className="compare-hero">
+                        <div className="hero-time">
+                          <strong className="mono">{shaded.durationMin}</strong>
                           <span className="unit-sm">{t.minUnit}</span>
-                        </strong>
-                        <span className="compare-sub mono">
+                        </div>
+                        <span className="shade-pill mono">
                           {shaded.cover.totalShadePct}%
                         </span>
                       </div>
+
                       <div
                         className="shade-bar"
                         aria-hidden="true"
@@ -1502,14 +1346,22 @@ export function App() {
                           }}
                         />
                       </div>
+
                       <div className="compare-meta">
-                        {t.acRoof} {shaded.cover.shelteredPct}% · {t.bldgShade}{' '}
-                        {Math.max(
-                          0,
-                          shaded.cover.totalShadePct -
-                            shaded.cover.shelteredPct,
-                        )}
-                        %
+                        <span>
+                          <i className="ldot indoor" />
+                          {t.acRoof} {shaded.cover.shelteredPct}%
+                        </span>
+                        <span>
+                          <i className="ldot shade" />
+                          {t.bldgShade}{' '}
+                          {Math.max(
+                            0,
+                            shaded.cover.totalShadePct -
+                              shaded.cover.shelteredPct,
+                          )}
+                          %
+                        </span>
                       </div>
                     </button>
 
@@ -1524,15 +1376,17 @@ export function App() {
                           {t.formatDistance(baseline.distanceM)}
                         </span>
                       </div>
-                      <div className="compare-metric">
-                        <strong className="mono">
-                          {baseline.durationMin}{' '}
+
+                      <div className="compare-hero">
+                        <div className="hero-time">
+                          <strong className="mono">{baseline.durationMin}</strong>
                           <span className="unit-sm">{t.minUnit}</span>
-                        </strong>
-                        <span className="compare-sub mono">
+                        </div>
+                        <span className="shade-pill neutral mono">
                           {baseline.cover.totalShadePct}%
                         </span>
                       </div>
+
                       <div className="shade-bar" aria-hidden="true">
                         <span
                           className="sb-seg sb-indoor"
@@ -1557,19 +1411,106 @@ export function App() {
                           }}
                         />
                       </div>
+
                       <div className="compare-meta">
-                        {t.acRoof} {baseline.cover.shelteredPct}% ·{' '}
-                        {t.bldgShade}{' '}
-                        {Math.max(
-                          0,
-                          baseline.cover.totalShadePct -
-                            baseline.cover.shelteredPct,
-                        )}
-                        %
+                        <span>
+                          <i className="ldot indoor" />
+                          {t.acRoof} {baseline.cover.shelteredPct}%
+                        </span>
+                        <span>
+                          <i className="ldot sun" />
+                          {t.sun}{' '}
+                          {Math.max(0, 100 - baseline.cover.totalShadePct)}%
+                        </span>
                       </div>
                     </button>
                   </div>
 
+                  {/* Human-Intent Shade Preference Modes (replaces raw A* weight slider) */}
+                  <div className="intent-row">
+                    <span className="intent-label">{t.routePreference}</span>
+                    <div
+                      className="intent-segmented"
+                      role="radiogroup"
+                      aria-label={t.ariaShadePriority}
+                    >
+                      {(
+                        [
+                          ['balanced', 1.2, t.balancedMode],
+                          ['shaded', 2.0, t.shadedMode],
+                          ['max', 3.0, t.maxAc],
+                        ] as const
+                      ).map(([id, val, label]) => (
+                        <button
+                          key={id}
+                          type="button"
+                          role="radio"
+                          aria-checked={shadeMode === id}
+                          className={`seg-btn ${shadeMode === id ? 'active' : ''}`}
+                          onClick={() => setShadePriority(val)}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Primary Action Bar */}
+                  <div className="action-bar">
+                    <button
+                      type="button"
+                      className={`primary-cta ${walkingLive ? 'live' : ''}`}
+                      onClick={() => setWalkingLive((v) => !v)}
+                    >
+                      {walkingLive ? (
+                        <>
+                          <Square className="icon-xs" />
+                          <span>{t.stopWalk}</span>
+                        </>
+                      ) : (
+                        <>
+                          <Navigation className="icon-xs" />
+                          <span>{t.startWalk}</span>
+                        </>
+                      )}
+                    </button>
+
+                    {groupedSteps.length > 0 && (
+                      <button
+                        type="button"
+                        className={`secondary-btn ${showSteps ? 'active' : ''}`}
+                        onClick={() => {
+                          setShowSteps((v) => {
+                            if (v) setSelectedStepId(null);
+                            return !v;
+                          });
+                        }}
+                      >
+                        <span>{t.stepsBtn(groupedSteps.length)}</span>
+                        {showSteps ? (
+                          <ChevronUp className="icon-xs" />
+                        ) : (
+                          <ChevronDown className="icon-xs" />
+                        )}
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      className="secondary-btn icon-only"
+                      onClick={handleShareRoute}
+                      title={copiedShare ? t.copied : t.share}
+                      aria-label={t.share}
+                    >
+                      {copiedShare ? (
+                        <Check className="icon-xs" />
+                      ) : (
+                        <Share2 className="icon-xs" />
+                      )}
+                    </button>
+                  </div>
+
+                  {/* Step-by-Step Architectural Timeline */}
                   {showSteps && groupedSteps.length > 0 && (
                     <ol className="steps-list">
                       {groupedSteps.map((step) => {
@@ -1586,10 +1527,10 @@ export function App() {
                               }
                             >
                               <span
-                                className={`step-dot type-${step.visualType}`}
+                                className={`step-rail type-${step.visualType}`}
                               />
                               <span className="step-label">{step.label}</span>
-                              <span className="step-dist">
+                              <span className="step-dist mono">
                                 {t.formatDistance(step.distanceM)}
                               </span>
                             </button>
@@ -1598,46 +1539,6 @@ export function App() {
                       })}
                     </ol>
                   )}
-
-                  <div className="slider-footer">
-                    <div className="slider-inline">
-                      <span className="slider-cap">{t.fast}</span>
-                      <input
-                        id="shade-slider"
-                        type="range"
-                        min="0"
-                        max="3"
-                        step="0.2"
-                        value={shadePriority}
-                        onChange={(e) =>
-                          setShadePriority(Number(e.target.value))
-                        }
-                        aria-label={t.ariaShadePriority}
-                      />
-                      <span className="slider-cap">{t.maxAc}</span>
-                    </div>
-                    <div
-                      className="dot-legend"
-                      aria-label={locale === 'zh-HK' ? '路線圖例' : 'Route legend'}
-                    >
-                      <span>
-                        <i className="ldot indoor" />
-                        {t.ac}
-                      </span>
-                      <span>
-                        <i className="ldot covered" />
-                        {t.roof}
-                      </span>
-                      <span>
-                        <i className="ldot shade" />
-                        {t.shade}
-                      </span>
-                      <span>
-                        <i className="ldot sun" />
-                        {t.sun}
-                      </span>
-                    </div>
-                  </div>
                 </>
               )
             ) : routingPending ? (
@@ -1653,6 +1554,214 @@ export function App() {
             )}
           </div>
         </section>
+      </aside>
+
+      {/* First-Class Floating Solar Time Dock + Organized Map Options */}
+      <div className="solar-dock">
+        {controlsOpen && (
+          <div className="controls-popover" role="dialog" aria-label={t.ariaOptions}>
+            <div className="popover-header">
+              <span className="popover-title">{t.moreOptions}</span>
+              <button
+                type="button"
+                className="util-btn sm"
+                onClick={() => setControlsOpen(false)}
+                aria-label={t.ariaClose}
+              >
+                <X className="icon-xs" />
+              </button>
+            </div>
+
+            <div className="popover-section">
+              <span className="section-kicker">
+                <Calendar className="icon-2xs" /> {t.sectionSeason}
+              </span>
+              <div className="popover-row wrap">
+                {seasonPresets.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    className={`chip-btn ${dateStr === preset.dateStr ? 'active' : ''}`}
+                    onClick={() => setDateStr(preset.dateStr)}
+                  >
+                    {seasonLabel(preset.id)}
+                  </button>
+                ))}
+                <input
+                  type="date"
+                  className="date-input"
+                  value={dateStr}
+                  onChange={(e) => e.target.value && setDateStr(e.target.value)}
+                  aria-label={t.ariaCustomDate}
+                />
+              </div>
+            </div>
+
+            <div className="popover-section">
+              <span className="section-kicker">{t.sectionRouting}</span>
+              <div className="popover-row wrap">
+                <button
+                  type="button"
+                  className={`chip-toggle ${avoidStairs ? 'stepfree-active' : ''}`}
+                  onClick={() => setAvoidStairs((v) => !v)}
+                >
+                  <Accessibility className="icon-xs" /> {t.stepFree}
+                </button>
+
+                {solar.isDaylight && (
+                  <button
+                    type="button"
+                    className={`chip-toggle ${heatBoost ? 'heat-active' : ''}`}
+                    onClick={() => setHeatBoost((v) => !v)}
+                  >
+                    <Flame className="icon-xs" />{' '}
+                    {heatBoost ? t.heatActive(envMultiplier) : t.heatBoost}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="popover-section">
+              <span className="section-kicker">{t.sectionLayers}</span>
+              <div className="popover-row wrap">
+                <button
+                  type="button"
+                  className={`chip-toggle ${showShadows ? 'active' : ''}`}
+                  onClick={() => setShowShadows((v) => !v)}
+                >
+                  <Building2 className="icon-xs" /> {t.shadows3d}
+                </button>
+
+                <button
+                  type="button"
+                  className={`chip-toggle ${showNetwork ? 'active' : ''}`}
+                  onClick={() => setShowNetwork((v) => !v)}
+                >
+                  {showNetwork ? (
+                    <Eye className="icon-xs" />
+                  ) : (
+                    <EyeOff className="icon-xs" />
+                  )}{' '}
+                  {t.network}
+                </button>
+              </div>
+
+              {showNetwork && graph && (
+                <div className="popover-row wrap level-row">
+                  <Layers className="icon-xs muted" />
+                  <button
+                    type="button"
+                    className={`chip-btn ${levelFilter === 'all' ? 'active' : ''}`}
+                    onClick={() => setLevelFilter('all')}
+                  >
+                    {t.allLevels}
+                  </button>
+                  {graph.levels.map((lvl) => (
+                    <button
+                      key={lvl}
+                      type="button"
+                      className={`chip-btn ${levelFilter === lvl ? 'active' : ''}`}
+                      onClick={() => setLevelFilter(lvl)}
+                    >
+                      {t.formatFloor(lvl)}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        <div className="solar-bar-row">
+          <div className="solar-pill">
+            <button
+              type="button"
+              className={`play-sun-btn ${playingSun ? 'playing' : ''}`}
+              onClick={() => setPlayingSun((v) => !v)}
+              aria-label={playingSun ? t.ariaPauseSun : t.ariaPlaySun}
+              title={playingSun ? t.ariaPauseSun : t.ariaPlaySun}
+            >
+              {playingSun ? (
+                <Pause className="icon-xs" />
+              ) : (
+                <Play className="icon-xs" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              className="solar-time-btn mono"
+              onClick={() => {
+                setPlayingSun(false);
+                setTimeMinutesHKT(getCurrentHktMinutes());
+              }}
+              title={t.now}
+            >
+              {formatMinutesAsTime(timeMinutesHKT)}
+            </button>
+
+            <input
+              type="range"
+              className="sun-range"
+              min={7 * 60}
+              max={23 * 60 + 30}
+              step={15}
+              value={Math.max(
+                7 * 60,
+                Math.min(23 * 60 + 30, timeMinutesHKT),
+              )}
+              onChange={(e) => {
+                setPlayingSun(false);
+                setTimeMinutesHKT(Number(e.target.value));
+              }}
+              aria-label={t.ariaTimeOfDay}
+            />
+
+            {solar.isDaylight ? (
+              <span className="solar-angle mono hide-xs" title={solarLabel}>
+                <Sun className="icon-2xs sun-ic" />
+                {solarLabel}
+              </span>
+            ) : (
+              <button
+                type="button"
+                className="solar-preview-btn"
+                onClick={() => {
+                  setPlayingSun(false);
+                  setTimeMinutesHKT(14 * 60);
+                }}
+                title={t.previewSun}
+              >
+                <Sun className="icon-2xs sun-ic" />
+                <span>{t.previewSun}</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              className={`options-trigger ${controlsOpen || activeFilterCount > 0 ? 'active' : ''}`}
+              onClick={toggleControls}
+              aria-label={t.ariaOptions}
+              title={t.ariaOptions}
+            >
+              <SlidersHorizontal className="icon-xs" />
+              {activeFilterCount > 0 && (
+                <span className="filter-dot">{activeFilterCount}</span>
+              )}
+            </button>
+          </div>
+
+          <button
+            type="button"
+            className="locate-fab"
+            onClick={() => fetchGpsLocation()}
+            disabled={locating}
+            aria-label={t.myLocation}
+            title={t.myLocation}
+          >
+            <LocateFixed className={`icon-sm ${locating ? 'spin' : ''}`} />
+          </button>
+        </div>
       </div>
     </div>
   );

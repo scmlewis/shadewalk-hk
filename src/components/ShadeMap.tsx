@@ -245,10 +245,10 @@ export const ShadeMap = memo(function ShadeMap({
         source: 'buildings-3d',
         layout: { visibility: shadowVis },
         paint: {
-          'fill-extrusion-color': isDark ? '#334155' : '#e2e8f0',
+          'fill-extrusion-color': isDark ? '#273142' : '#e5e2dc',
           'fill-extrusion-height': ['get', 'height'],
           'fill-extrusion-base': 0,
-          'fill-extrusion-opacity': isDark ? 0.78 : 0.72,
+          'fill-extrusion-opacity': isDark ? 0.8 : 0.78,
         },
       });
     }
@@ -268,11 +268,11 @@ export const ShadeMap = memo(function ShadeMap({
             'match',
             ['get', 'type'],
             'indoor',
-            '#38bdf8',
+            isDark ? '#34d1c6' : '#0b7a75',
             'covered',
-            '#10b981',
+            isDark ? '#4adea8' : '#2d9a78',
             'exposed',
-            '#fb923c',
+            isDark ? '#f59e42' : '#d96b27',
             '#94a3b8',
           ],
           'line-width': 2.5,
@@ -355,17 +355,17 @@ export const ShadeMap = memo(function ShadeMap({
             'match',
             ['get', 'visualType'],
             'indoor',
-            isDark ? '#2dd4bf' : '#0d9488',
+            isDark ? '#34d1c6' : '#0b7a75',
             'covered',
-            isDark ? '#34d399' : '#059669',
+            isDark ? '#4adea8' : '#2d9a78',
             'building-shaded',
-            isDark ? '#818cf8' : '#4f46e5',
+            isDark ? '#6e95d4' : '#3b5b8c',
             'exposed',
-            isDark ? '#f59e0b' : '#d97706',
-            '#0d9488',
+            isDark ? '#f59e42' : '#d96b27',
+            '#0b7a75',
           ],
-          'line-width': 6,
-          'line-opacity': focusShaded ? 1 : 0.35,
+          'line-width': 6.5,
+          'line-opacity': focusShaded ? 1 : 0.32,
         },
       });
     }
@@ -377,10 +377,10 @@ export const ShadeMap = memo(function ShadeMap({
         source: 'step-highlight',
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
-          'line-color': '#facc15',
-          'line-width': 13,
-          'line-opacity': 0.55,
-          'line-blur': 3,
+          'line-color': isDark ? '#34d1c6' : '#0b7a75',
+          'line-width': 15,
+          'line-opacity': 0.4,
+          'line-blur': 4,
         },
       });
     }
@@ -392,9 +392,9 @@ export const ShadeMap = memo(function ShadeMap({
         source: 'step-highlight',
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
-          'line-color': '#fef08a',
-          'line-width': 5,
-          'line-opacity': 1,
+          'line-color': '#ffffff',
+          'line-width': 4.5,
+          'line-opacity': 0.96,
         },
       });
     }
@@ -641,11 +641,11 @@ export const ShadeMap = memo(function ShadeMap({
           }
         }
       }
-      const isMobile = window.innerWidth < 560;
+      const isDesktop = window.innerWidth >= 768;
       map.fitBounds(bounds, {
-        padding: isMobile
-          ? { top: 76, right: 28, bottom: 235, left: 28 }
-          : { top: 84, right: 54, bottom: 230, left: 36 },
+        padding: isDesktop
+          ? { top: 88, right: 64, bottom: 96, left: 432 }
+          : { top: 84, right: 28, bottom: 280, left: 28 },
         maxZoom: 17.2,
         duration: 650,
       });
@@ -732,11 +732,11 @@ export const ShadeMap = memo(function ShadeMap({
 
       const bounds = new maplibregl.LngLatBounds();
       for (const pt of highlightedCoords) bounds.extend(pt);
-      const isMobile = window.innerWidth < 560;
+      const isDesktop = window.innerWidth >= 768;
       map.fitBounds(bounds, {
-        padding: isMobile
-          ? { top: 80, right: 40, bottom: 290, left: 40 }
-          : { top: 90, right: 64, bottom: 280, left: 64 },
+        padding: isDesktop
+          ? { top: 90, right: 72, bottom: 100, left: 436 }
+          : { top: 84, right: 40, bottom: 300, left: 40 },
         maxZoom: 18,
         duration: 550,
       });
