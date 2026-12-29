@@ -70,6 +70,9 @@ export interface Translations {
   bestTag: string;
   dryLabel: string;
   formatWarning: (code: string, fallback: string) => string;
+  darkMode: string;
+  lightMode: string;
+  lateNightNotice: string;
   stepFree: string;
   network: string;
   allLevels: string;
@@ -204,6 +207,9 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     bestTag: 'Best',
     dryLabel: 'dry',
     formatWarning: (_code, fallback) => fallback,
+    darkMode: 'Dark',
+    lightMode: 'Light',
+    lateNightNotice: 'Late night: some indoor mall shortcuts may be closed (23:00–07:00).',
     stepFree: 'Step-Free',
     network: 'Walkways',
     allLevels: 'All',
@@ -335,6 +341,9 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       };
       return map[code] ?? fallback;
     },
+    darkMode: '深色',
+    lightMode: '淺色',
+    lateNightNotice: '深夜時段：部分商場室內通道可能已關閉（23:00–07:00）。',
     stepFree: '無障礙（免樓梯）',
     network: '行人網絡',
     allLevels: '全部',

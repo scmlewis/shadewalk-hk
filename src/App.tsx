@@ -528,6 +528,7 @@ export function App() {
   );
   const envMultiplier = computeEnvMultiplier(solar, weather, heatBoost);
   const rawGraphRef = useRef<RoutingGraph | null>(null);
+  const lastForecastKeyRef = useRef<string>('');
   const prevRouteDepsRef = useRef({
     shadePriority,
     timeMinutesHKT,
@@ -662,37 +663,42 @@ export function App() {
             setGraph(showNetwork ? parseRoutingGraph(meta.graph) : null);
           }
 
-          // Compute Best Time to Leave forecast (Now, +30m, +60m, +90m) on the loaded engine
-          const offsets = [0, 30, 60, 90];
-          const slots = offsets.map((offsetMin) => {
-            const tMin = (timeMinutesHKT + offsetMin) % 1440;
-            const s = getSolarContext(tMin, dateStr, midLat, midLon);
-            return {
-              offsetMin,
-              timeMinutesHKT: tMin,
-              solar: { altitudeDeg: s.altitudeDeg, azimuthDeg: s.azimuthDeg },
-              envMultiplier: computeEnvMultiplier(s, weather, heatBoost),
-            };
-          });
-          client
-            .computeDepartureForecast(
-              {
-                origin: { lon: origin.lon, lat: origin.lat },
-                destination: { lon: destination.lon, lat: destination.lat },
-                shadePriority,
-                timeMinutesHKT,
-                envMultiplier,
-                avoidStairs,
-                rainMode,
-              },
-              slots,
-            )
-            .then((fc) => {
-              if (!cancelled) setForecastSlots(fc);
-            })
-            .catch(() => {
-              if (!cancelled) setForecastSlots([]);
+          // Compute Best Time to Leave forecast only when route/filters/date or 30-min bucket changes
+          const timeBucket = Math.floor(timeMinutesHKT / 30);
+          const forecastKey = `${origin.lon.toFixed(5)},${origin.lat.toFixed(5)}|${destination.lon.toFixed(5)},${destination.lat.toFixed(5)}|${shadePriority}|${dateStr}|${avoidStairs ? 1 : 0}|${rainMode ? 1 : 0}|${heatBoost ? 1 : 0}|${weather?.tempC ?? ''}|${weather?.uvIndex ?? ''}|${timeBucket}`;
+          if (forecastKey !== lastForecastKeyRef.current) {
+            lastForecastKeyRef.current = forecastKey;
+            const offsets = [0, 30, 60, 90];
+            const slots = offsets.map((offsetMin) => {
+              const tMin = (timeMinutesHKT + offsetMin) % 1440;
+              const s = getSolarContext(tMin, dateStr, midLat, midLon);
+              return {
+                offsetMin,
+                timeMinutesHKT: tMin,
+                solar: { altitudeDeg: s.altitudeDeg, azimuthDeg: s.azimuthDeg },
+                envMultiplier: computeEnvMultiplier(s, weather, heatBoost),
+              };
             });
+            client
+              .computeDepartureForecast(
+                {
+                  origin: { lon: origin.lon, lat: origin.lat },
+                  destination: { lon: destination.lon, lat: destination.lat },
+                  shadePriority,
+                  timeMinutesHKT,
+                  envMultiplier,
+                  avoidStairs,
+                  rainMode,
+                },
+                slots,
+              )
+              .then((fc) => {
+                if (!cancelled) setForecastSlots(fc);
+              })
+              .catch(() => {
+                if (!cancelled) setForecastSlots([]);
+              });
+          }
         })
         .catch((err: unknown) => {
           if (!cancelled) {
@@ -1439,6 +1445,13 @@ export function App() {
                     </div>
                   </div>
 
+                  {(timeMinutesHKT >= 23 * 60 || timeMinutesHKT < 7 * 60) && (
+                    <div className="late-night-note" role="status">
+                      <Moon className="icon-2xs" />
+                      <span>{t.lateNightNotice}</span>
+                    </div>
+                  )}
+
                   {/* Hero Route Comparison Cards */}
                   <div className="compare-grid">
                     <button
@@ -1850,7 +1863,7 @@ export function App() {
                   ) : (
                     <Sun className="icon-xs" />
                   )}{' '}
-                  {theme === 'light' ? 'Dark' : 'Light'}
+                  {theme === 'light' ? t.darkMode : t.lightMode}
                 </button>
               </div>
             </div>
